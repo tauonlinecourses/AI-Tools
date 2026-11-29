@@ -17,7 +17,7 @@ AI-Tools/
 │   ├── mbz-explorer/     ← Explore and work with MBZ packages (hub-hosted)
 │   ├── tau-support/      ← Forum inbox and grounded draft answers for support staff
 │   ├── dictionary-tool/  ← Excel glossary → Moodle XML (hub-hosted)
-│   ├── drupal-tool/      ← Drupal helper: component bank + image generator (hub-hosted)
+│   ├── drupal-tool/      ← Drupal helper: component bank, image generator, page QA (hub-hosted)
 │   └── virtual-support/  ← Staff knowledge base with cited Q&A
 │
 ├── packages/             ← Shared code
@@ -63,7 +63,7 @@ flowchart LR
 - **Callers name a task; they never pick settings.** Tools call `aiChat({ task, messages, systemPrompt })` (or `useAI()`) from `@workspace/ai-client/client`. The task registry in `packages/ai-client/src/server/tasks.ts` decides each task's model, temperature and JSON schema, and which tool may run it.
 - **One file holds the key.** `packages/ai-client/src/server/providers/openai.ts` is the **only** file that imports the OpenAI SDK or reads `OPENAI_API_KEY`. It runs in Vercel serverless functions (Node.js runtime).
 - **Routes are one line.** Each AI tool's `api/chat.ts` is `createChatRoute({ toolId, withAuth: withPlatformAuth })`: Platform login, approved status and tool access, then the shared handler. Server code that already passed auth calls `runChat(request, { toolId })`.
-- **AI tools today:** tau-support, video-curator, virtual-support (plus the tool-starter template). Embeddings are shared from `@workspace/ai-client/server`.
+- **AI tools today:** tau-support, video-curator, virtual-support, drupal-tool (Page QA, through the hub route `api/drupal-qa.ts`), plus the tool-starter template. Embeddings are shared from `@workspace/ai-client/server`.
 - **Local dev:** `vite dev` runs each app's real `api/*.ts` handlers through `packages/dev-api`.
 
 See [`agents/workspace/ai-api-flow.md`](agents/workspace/ai-api-flow.md) for the architecture, tests and how to add a task. [`agents/workspace/secure-ai-client.md`](agents/workspace/secure-ai-client.md) is an archived historical migration guide.

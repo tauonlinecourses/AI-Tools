@@ -8,6 +8,7 @@ Catalog status: `beta` (openable on this branch; publish by merging). Hub-hosted
 
 1. **Component bank** — reusable Drupal-ready HTML/CSS snippets with one-click copy to clipboard.
 2. **Image generator** — generate images aligned to Drupal site design tokens / layouts (AI wiring later).
+3. **Page QA** — QA report for a live page on innovative-learning.tau.ac.il (see [`qa-plan.md`](./qa-plan.md)).
 
 ## Current UI
 
@@ -26,7 +27,15 @@ Catalog status: `beta` (openable on this branch; publish by merging). Hub-hosted
 - Raw HTML script pane is **hidden** (not deleted) via `SHOW_HTML_SCRIPT_SECTION = false`.
 - User-facing copy must not use em/en dashes (`—` / `–`).
 
-Image generator remains a placeholder. No AI API, no separate Vercel project.
+### בדיקת QA (implemented)
+
+- Third segment in the mode toggle (leftmost in RTL). The QA mode uses a larger container (94% x 92%).
+- Tabs: **בדיקת עמוד** (URL, optional Word spec, AI toggle, run) and **צ'קליסט** (rules, Word/PDF export).
+- Report: score, counts (click to filter), sections טקסט / צבעים / קישורים / מבנה / התאמה למסמך, **הצג בעמוד** highlights the element in the sandboxed preview, **לא בעיה** hides a finding from the score and exports. Export to PDF (print) or Word.
+- Server: hub route `apps/hub/api/drupal-qa.ts` (`drupal-tool` access). AI tasks: `drupal-tool.proofread`, `drupal-tool.link-match`, `drupal-tool.spec-compare`.
+- Full design and limits: [`qa-plan.md`](./qa-plan.md).
+
+Image generator remains a placeholder. No separate Vercel project.
 
 ## IDs
 

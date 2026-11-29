@@ -8,6 +8,9 @@ export default defineConfig({
       "@workspace/auth/server": fileURLToPath(
         new URL("../../packages/auth/src/server.ts", import.meta.url)
       ),
+      "@workspace/ai-client/server": fileURLToPath(
+        new URL("../../packages/ai-client/src/server.ts", import.meta.url)
+      ),
     },
   },
   test: {

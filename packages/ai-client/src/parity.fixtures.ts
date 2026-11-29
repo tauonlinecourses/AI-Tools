@@ -79,6 +79,27 @@ export const PARITY_CASES: ParityCase[] = [
     ],
   },
   {
+    task: "drupal-tool.proofread",
+    toolId: "drupal-tool",
+    legacy: {},
+    systemPrompt: "proofread system prompt",
+    messages: [{ role: "user", content: '{"blocks":[{"id":"b1","text":"שלום עולם"}],"preferredSpellings":[]}' }],
+  },
+  {
+    task: "drupal-tool.link-match",
+    toolId: "drupal-tool",
+    legacy: {},
+    systemPrompt: "link-match system prompt",
+    messages: [{ role: "user", content: '{"links":[{"id":"l1","linkText":"צור קשר","context":"","targetTitle":"צור קשר","targetH1":"צור קשר"}]}' }],
+  },
+  {
+    task: "drupal-tool.spec-compare",
+    toolId: "drupal-tool",
+    legacy: {},
+    systemPrompt: "spec-compare system prompt",
+    messages: [{ role: "user", content: '{"spec":"הכפתור מוביל לטופס","page":{}}' }],
+  },
+  {
     task: "tool-starter.example",
     toolId: "your-tool-id",
     legacy: {},

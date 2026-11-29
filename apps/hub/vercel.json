@@ -1,8 +1,11 @@
 {
   "installCommand": "cd ../.. && pnpm install",
-  "buildCommand": "cd ../.. && pnpm --filter @workspace/auth build && pnpm build --filter hub",
+  "buildCommand": "cd ../.. && pnpm --filter @workspace/auth build && pnpm --filter @workspace/ai-client build && pnpm build --filter hub",
   "outputDirectory": "dist",
   "regions": ["dub1"],
+  "functions": {
+    "api/drupal-qa.ts": { "maxDuration": 60 }
+  },
   "ignoreCommand": "sh ../../scripts/vercel-ignore.sh ../mbz-explorer ../dictionary-tool ../drupal-tool ../../packages/mbz-parser",
   "headers": [
     {

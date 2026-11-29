@@ -2,9 +2,10 @@ import { useState } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { PageLayout } from "@workspace/ui";
 import { ComponentBankPanel } from "./components/ComponentBankPanel";
+import { QaPanel } from "./components/qa/QaPanel";
 import { drupalHomePath } from "./paths";
 
-type ToolMode = "components" | "images";
+type ToolMode = "components" | "images" | "qa";
 
 /** Hub header is `h-12` (3rem) in PageLayout. */
 const HEADER_OFFSET = "3rem";
@@ -17,9 +18,9 @@ export default function App() {
   return (
     <PageLayout
       toolName="Drupal Helper"
-      toolDescription="Component bank for direct paste into Drupal, plus an image generator matched to Drupal site designs."
+      toolDescription="Component bank for direct paste into Drupal, an image generator matched to Drupal site designs, and a QA check for live pages."
       toolNameHe="כלי עזר לדרופל"
-      toolDescriptionHe="בנק רכיבים להעתקה ישירה לדרופל ומחולל תמונות להתאמה לעיצובים של האתר בדרופל"
+      toolDescriptionHe="בנק רכיבים להעתקה ישירה לדרופל, מחולל תמונות להתאמה לעיצובים של האתר ובדיקת QA לעמודים חיים"
       maxWidth="full"
       padded={false}
     >
@@ -42,15 +43,13 @@ function HomePage() {
     >
       <div
         className="flex flex-col overflow-hidden rounded-control border border-surface-200 bg-white"
-        style={{ width: "70%", height: "80%" }}
+        style={mode === "qa" ? { width: "94%", height: "92%" } : { width: "70%", height: "80%" }}
       >
         <ModeToggle mode={mode} onChange={setMode} />
         <div className="min-h-0 flex-1 overflow-auto border-t border-surface-200 p-6">
-          {mode === "components" ? (
-            <ComponentBankPanel />
-          ) : (
-            <ImageGeneratorPanel />
-          )}
+          {mode === "components" && <ComponentBankPanel />}
+          {mode === "images" && <ImageGeneratorPanel />}
+          {mode === "qa" && <QaPanel />}
         </div>
       </div>
     </div>
@@ -67,6 +66,7 @@ function ModeToggle({
   const segments: { id: ToolMode; label: string }[] = [
     { id: "components", label: "בנק רכיבים" },
     { id: "images", label: "מחולל תמונות" },
+    { id: "qa", label: "בדיקת QA" },
   ];
 
   return (

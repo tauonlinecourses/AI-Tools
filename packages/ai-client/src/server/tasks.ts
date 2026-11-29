@@ -109,6 +109,69 @@ export const TASKS = {
     temperature: 0.1,
     output: { type: "text" },
   },
+  /** Drupal Helper Page QA: definite spelling, grammar and punctuation mistakes. */
+  "drupal-tool.proofread": {
+    toolIds: ["drupal-tool"],
+    model: "gpt-4o",
+    temperature: 0,
+    output: {
+      type: "json",
+      name: "proofread_issues",
+      schema: strictObject({
+        issues: {
+          type: "array",
+          items: strictObject({
+            blockId: str,
+            quote: str,
+            suggestion: str,
+            kind: { type: "string", description: "spelling | grammar | punctuation | wording" },
+            confidence: { type: "string", description: "high | medium | low" },
+            explanation: str,
+          }),
+        },
+      }),
+    },
+  },
+  /** Drupal Helper Page QA: does each link open the page its text promises. */
+  "drupal-tool.link-match": {
+    toolIds: ["drupal-tool"],
+    model: "gpt-4o-mini",
+    temperature: 0,
+    output: {
+      type: "json",
+      name: "link_verdicts",
+      schema: strictObject({
+        verdicts: {
+          type: "array",
+          items: strictObject({
+            id: str,
+            verdict: { type: "string", description: "match | unclear | mismatch" },
+            reason: str,
+          }),
+        },
+      }),
+    },
+  },
+  /** Drupal Helper Page QA: plain-language requirements in a page spec vs the live page. */
+  "drupal-tool.spec-compare": {
+    toolIds: ["drupal-tool"],
+    model: "gpt-4o",
+    temperature: 0,
+    output: {
+      type: "json",
+      name: "spec_requirements",
+      schema: strictObject({
+        requirements: {
+          type: "array",
+          items: strictObject({
+            quote: str,
+            status: { type: "string", description: "met | not_met | unclear" },
+            evidence: str,
+          }),
+        },
+      }),
+    },
+  },
   /** Template task for apps/tool-starter; rename together with TOOL_ID. */
   "tool-starter.example": {
     toolIds: ["your-tool-id"],

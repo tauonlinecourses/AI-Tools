@@ -15,6 +15,7 @@ Features: a **component bank** (copy-paste Drupal HTML with live preview) and a 
 ## Docs
 
 - **[`mvp-spec.md`](./mvp-spec.md)** — product scope and current UI state
+- **[`qa-plan.md`](./qa-plan.md)** — planned Page QA mode (spelling, colours, links, spec match)
 - Snippets live in `src/data/componentBank.ts` — add new entries there to grow the bank.
 
 ## Convention
