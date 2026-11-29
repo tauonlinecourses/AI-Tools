@@ -1,0 +1,164 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`OpenAI request parity per task > tau-support.categorize-questions 1`] = `
+{
+  "max_tokens": 4096,
+  "messages": [
+    {
+      "content": "categorize-questions system prompt",
+      "role": "system",
+    },
+    {
+      "content": "0: הסרטון לא נטען
+1: תודה רבה",
+      "role": "user",
+    },
+  ],
+  "model": "gpt-4o-mini",
+  "response_format": {
+    "type": "json_object",
+  },
+  "temperature": 0.1,
+}
+`;
+
+exports[`OpenAI request parity per task > tau-support.draft-answer 1`] = `
+{
+  "max_tokens": 4096,
+  "messages": [
+    {
+      "content": "draft-answer system prompt",
+      "role": "system",
+    },
+    {
+      "content": "שאלת הסטודנט: איך מגישים מטלה?",
+      "role": "user",
+    },
+  ],
+  "model": "gpt-4o",
+  "temperature": 0.2,
+}
+`;
+
+exports[`OpenAI request parity per task > tau-support.rewrite-query 1`] = `
+{
+  "max_tokens": 4096,
+  "messages": [
+    {
+      "content": "rewrite-query system prompt",
+      "role": "system",
+    },
+    {
+      "content": "הודעת הסטודנט:
+הי, הסרטון לא נטען",
+      "role": "user",
+    },
+  ],
+  "model": "gpt-4o",
+  "temperature": 0.1,
+}
+`;
+
+exports[`OpenAI request parity per task > tau-support.suggest-questions 1`] = `
+{
+  "max_tokens": 4096,
+  "messages": [
+    {
+      "content": "suggest-questions system prompt",
+      "role": "system",
+    },
+    {
+      "content": "כותרת: הגשת מטלות",
+      "role": "user",
+    },
+  ],
+  "model": "gpt-4o",
+  "response_format": {
+    "type": "json_object",
+  },
+  "temperature": 0.4,
+}
+`;
+
+exports[`OpenAI request parity per task > tool-starter.example 1`] = `
+{
+  "max_tokens": 4096,
+  "messages": [
+    {
+      "content": "hello",
+      "role": "user",
+    },
+  ],
+  "model": "gpt-4o",
+}
+`;
+
+exports[`OpenAI request parity per task > video-curator.segment-transcript 1`] = `
+{
+  "max_tokens": 4096,
+  "messages": [
+    {
+      "content": "You are a transcript segmentation engine. You only output valid JSON.",
+      "role": "system",
+    },
+    {
+      "content": "[1] hello
+[2] world",
+      "role": "user",
+    },
+  ],
+  "model": "gpt-4o-mini",
+  "response_format": {
+    "type": "json_object",
+  },
+  "temperature": 0,
+}
+`;
+
+exports[`OpenAI request parity per task > virtual-support.answer 1`] = `
+{
+  "max_tokens": 4096,
+  "messages": [
+    {
+      "content": "answer system prompt",
+      "role": "system",
+    },
+    {
+      "content": "שאלה קודמת",
+      "role": "user",
+    },
+    {
+      "content": "תשובה קודמת",
+      "role": "assistant",
+    },
+    {
+      "content": "שאלה + הקשר",
+      "role": "user",
+    },
+  ],
+  "model": "gpt-4o",
+  "temperature": 0.1,
+}
+`;
+
+exports[`OpenAI request parity per task > virtual-support.rewrite-followup 1`] = `
+{
+  "max_tokens": 4096,
+  "messages": [
+    {
+      "content": "rewrite-followup system prompt",
+      "role": "system",
+    },
+    {
+      "content": "היסטוריית השיחה:
+...
+
+שאלת ההמשך:
+ומה עם זה?",
+      "role": "user",
+    },
+  ],
+  "model": "gpt-4o-mini",
+  "temperature": 0,
+}
+`;
