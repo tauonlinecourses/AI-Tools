@@ -16,7 +16,39 @@ exports[`OpenAI request parity per task > tau-support.categorize-questions 1`] =
   ],
   "model": "gpt-4o-mini",
   "response_format": {
-    "type": "json_object",
+    "json_schema": {
+      "name": "question_categories",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "names": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "i": {
+                  "type": "integer",
+                },
+                "name": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "i",
+                "name",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "names",
+        ],
+        "type": "object",
+      },
+      "strict": true,
+    },
+    "type": "json_schema",
   },
   "temperature": 0.1,
 }
@@ -74,7 +106,26 @@ exports[`OpenAI request parity per task > tau-support.suggest-questions 1`] = `
   ],
   "model": "gpt-4o",
   "response_format": {
-    "type": "json_object",
+    "json_schema": {
+      "name": "suggested_questions",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "questions": {
+            "items": {
+              "type": "string",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "questions",
+        ],
+        "type": "object",
+      },
+      "strict": true,
+    },
+    "type": "json_schema",
   },
   "temperature": 0.4,
 }
@@ -109,7 +160,51 @@ exports[`OpenAI request parity per task > video-curator.segment-transcript 1`] =
   ],
   "model": "gpt-4o-mini",
   "response_format": {
-    "type": "json_object",
+    "json_schema": {
+      "name": "transcript_sections",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "sections": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "description": {
+                  "type": "string",
+                },
+                "endIndex": {
+                  "type": "integer",
+                },
+                "id": {
+                  "type": "integer",
+                },
+                "startIndex": {
+                  "type": "integer",
+                },
+                "title": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "id",
+                "title",
+                "description",
+                "startIndex",
+                "endIndex",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "sections",
+        ],
+        "type": "object",
+      },
+      "strict": true,
+    },
+    "type": "json_schema",
   },
   "temperature": 0,
 }

@@ -6,7 +6,32 @@
 
 export type ChatModel = "gpt-4o" | "gpt-4o-mini";
 
-export type TaskOutput = { type: "text" } | { type: "json" };
+/** Strict JSON Schema: every property required, no additional properties. */
+export type JsonSchema = {
+  type: string;
+  properties?: Record<string, JsonSchema>;
+  items?: JsonSchema;
+  required?: readonly string[];
+  additionalProperties?: false;
+  description?: string;
+};
+
+export type TaskOutput =
+  | { type: "text" }
+  /** The provider forces output to match `schema` (OpenAI structured outputs). */
+  | { type: "json"; name: string; schema: JsonSchema };
+
+function strictObject(properties: Record<string, JsonSchema>): JsonSchema {
+  return {
+    type: "object",
+    properties,
+    required: Object.keys(properties),
+    additionalProperties: false,
+  };
+}
+
+const str: JsonSchema = { type: "string" };
+const int: JsonSchema = { type: "integer" };
 
 export type TaskConfig = {
   /** Tool ids (the route's `toolId`) allowed to run this task. */
@@ -33,19 +58,44 @@ export const TASKS = {
     toolIds: ["tau-support"],
     model: "gpt-4o",
     temperature: 0.4,
-    output: { type: "json" },
+    output: {
+      type: "json",
+      name: "suggested_questions",
+      schema: strictObject({ questions: { type: "array", items: str } }),
+    },
   },
   "tau-support.categorize-questions": {
     toolIds: ["tau-support"],
     model: "gpt-4o-mini",
     temperature: 0.1,
-    output: { type: "json" },
+    output: {
+      type: "json",
+      name: "question_categories",
+      schema: strictObject({
+        names: { type: "array", items: strictObject({ i: int, name: str }) },
+      }),
+    },
   },
   "video-curator.segment-transcript": {
     toolIds: ["video-curator"],
     model: "gpt-4o-mini",
     temperature: 0,
-    output: { type: "json" },
+    output: {
+      type: "json",
+      name: "transcript_sections",
+      schema: strictObject({
+        sections: {
+          type: "array",
+          items: strictObject({
+            id: int,
+            title: str,
+            description: str,
+            startIndex: int,
+            endIndex: int,
+          }),
+        },
+      }),
+    },
   },
   "virtual-support.rewrite-followup": {
     toolIds: ["virtual-support"],

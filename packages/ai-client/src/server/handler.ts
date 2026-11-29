@@ -135,7 +135,10 @@ export async function executeChat(body: unknown, ctx: ChatContext): Promise<Chat
       systemPrompt,
       messages: messages as Message[],
       temperature: "temperature" in task ? task.temperature : undefined,
-      json: task.output.type === "json",
+      jsonSchema:
+        task.output.type === "json"
+          ? { name: task.output.name, schema: task.output.schema }
+          : undefined,
       maxTokens: MAX_TOKENS,
     });
     logChatMetric({ ...metric, status: 200, latencyMs: Date.now() - started });

@@ -22,6 +22,37 @@ describe("task registry", () => {
     }
   });
 
+  it("gives JSON tasks schemas that OpenAI strict mode accepts", () => {
+    type Schema = {
+      type: string;
+      properties?: Record<string, Schema>;
+      items?: Schema;
+      required?: readonly string[];
+      additionalProperties?: false;
+    };
+    const check = (schema: Schema, where: string) => {
+      if (schema.type === "object") {
+        const keys = Object.keys(schema.properties ?? {});
+        expect(keys.length, where).toBeGreaterThan(0);
+        expect([...(schema.required ?? [])].sort(), `${where}: all properties required`).toEqual(
+          [...keys].sort()
+        );
+        expect(schema.additionalProperties, `${where}: additionalProperties`).toBe(false);
+        for (const key of keys) check(schema.properties![key]!, `${where}.${key}`);
+      }
+      if (schema.type === "array") {
+        expect(schema.items, `${where}: items`).toBeDefined();
+        check(schema.items!, `${where}[]`);
+      }
+    };
+    for (const [id, task] of Object.entries(TASKS)) {
+      if (task.output.type !== "json") continue;
+      expect(task.output.name, id).toMatch(/^[a-zA-Z0-9_-]{1,64}$/);
+      expect(task.output.schema.type, id).toBe("object");
+      check(task.output.schema, id);
+    }
+  });
+
   it("has a parity case for every task", () => {
     expect(PARITY_CASES.map((c) => c.task).sort()).toEqual(Object.keys(TASKS).sort());
   });

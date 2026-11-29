@@ -4,13 +4,15 @@
  */
 import OpenAI from "openai";
 import type { Message } from "../types";
+import type { JsonSchema } from "../tasks";
 
 export type ProviderChatRequest = {
   model: string;
   systemPrompt?: string;
   messages: Message[];
   temperature?: number;
-  json: boolean;
+  /** Set for JSON tasks: the output must match this schema. */
+  jsonSchema?: { name: string; schema: JsonSchema };
   maxTokens: number;
 };
 
@@ -75,7 +77,18 @@ export async function providerChat(
       messages,
       max_tokens: req.maxTokens,
       ...(req.temperature !== undefined ? { temperature: req.temperature } : {}),
-      ...(req.json ? { response_format: { type: "json_object" as const } } : {}),
+      ...(req.jsonSchema
+        ? {
+            response_format: {
+              type: "json_schema" as const,
+              json_schema: {
+                name: req.jsonSchema.name,
+                strict: true,
+                schema: req.jsonSchema.schema as Record<string, unknown>,
+              },
+            },
+          }
+        : {}),
     });
 
     return {
