@@ -23,17 +23,17 @@ export type ComponentBankItem = {
 
 function escapeAttr(value: string): string {
   return value
-    .replaceAll("&", "&amp;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
 }
 
 function escapeText(value: string): string {
   return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
 }
 
 /** Fill `{{href}}` / `{{text}}` in a component template. */
@@ -42,8 +42,8 @@ export function renderComponentHtml(
   fields: ComponentBankFields,
 ): string {
   return template
-    .replaceAll("{{href}}", escapeAttr(fields.href))
-    .replaceAll("{{text}}", escapeText(fields.text));
+    .replace(/\{\{href\}\}/g, () => escapeAttr(fields.href))
+    .replace(/\{\{text\}\}/g, () => escapeText(fields.text));
 }
 
 /** Drupal-ready HTML snippets for one-click copy. */
