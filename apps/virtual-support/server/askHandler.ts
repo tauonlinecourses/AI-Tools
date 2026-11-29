@@ -4,7 +4,7 @@
  *   → rank pages → full page text as context → grounded Hebrew answer.
  */
 
-import { handler as chatHandler } from "@workspace/ai-client/server";
+import { runChat, type TaskId } from "@workspace/ai-client/server";
 import { createVsServiceClient } from "./vsSupabase.js";
 import { EMBED_MODEL, embedTexts } from "./embedCore.js";
 import { estimateCostUsd, type ModelUsage } from "./pricing.js";
@@ -64,19 +64,18 @@ const MAX_HISTORY_CHARS = 3000;
 /** ai-client allows 16k chars per message; leave headroom for wrapper text. */
 const MAX_USER_MESSAGE_CHARS = 15_000;
 const MAX_QUESTION_CHARS = 2000;
-const ANSWER_MODEL = "gpt-4o";
-const REWRITE_MODEL = "gpt-4o-mini";
 /**
- * Low temperature so the same question gets the same answer/refusal
- * (the OpenAI default of 1.0 made borderline questions flip between runs).
+ * Models and temperatures live in the ai-client task registry. The answer
+ * task keeps a low temperature so the same question gets the same
+ * answer/refusal (the OpenAI default of 1.0 made borderline questions flip).
  */
-const ANSWER_TEMPERATURE = 0.1;
+const ANSWER_TASK: TaskId = "virtual-support.answer";
+const REWRITE_TASK: TaskId = "virtual-support.rewrite-followup";
 /**
  * Stored on every ask_log row. Bump when the prompt, models or retrieval
  * settings change, so logs/evals can be compared before vs after.
  */
 export const PIPELINE_VERSION = "stage3-2026-11-05";
-const REWRITE_TEMPERATURE = 0;
 
 const NO_MATCH_ANSWER =
   "לא מצאתי מידע רלוונטי במאגר המסמכים לשאלה הזו. נסו לנסח מחדש, או בדקו שמסמך מתאים קיים במערכת.";
@@ -142,36 +141,23 @@ async function timed<T>(
 async function callChat(
   messages: ChatMessage[],
   systemPrompt: string,
-  model: string,
-  temperature: number,
+  task: TaskId,
   trace?: AskTrace,
   stage: AskStage = "answer"
 ): Promise<string> {
-  const webReq = new Request("http://localhost/api/chat", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ messages, systemPrompt, model, temperature }),
-  });
-
-  const webRes = await chatHandler(webReq);
-  const body = (await webRes.json().catch(() => null)) as {
-    content?: string;
-    usage?: { inputTokens?: number; outputTokens?: number } | null;
-    error?: string;
-  } | null;
-
-  if (body?.usage && trace) {
+  const result = await runChat(
+    { task, messages, systemPrompt },
+    { toolId: "virtual-support" }
+  );
+  if (result.usage && trace) {
     trace.usage.push({
       stage,
-      model,
-      inputTokens: body.usage.inputTokens ?? 0,
-      outputTokens: body.usage.outputTokens ?? 0,
+      model: result.model,
+      inputTokens: result.usage.inputTokens,
+      outputTokens: result.usage.outputTokens,
     });
   }
-  if (!webRes.ok) {
-    throw new Error(body?.error || `Chat failed (${webRes.status})`);
-  }
-  const content = (body?.content ?? "").trim();
+  const content = result.content.trim();
   if (!content) throw new Error("Empty model response");
   return content;
 }
@@ -219,8 +205,7 @@ export async function rewriteQuestion(
           },
         ],
         REWRITE_PROMPT,
-        REWRITE_MODEL,
-        REWRITE_TEMPERATURE,
+        REWRITE_TASK,
         trace,
         "rewrite"
       )
@@ -413,8 +398,7 @@ export async function askDetailed(
     callChat(
       [...history, { role: "user", content: prefix + block + suffix }],
       SYSTEM_PROMPT,
-      ANSWER_MODEL,
-      ANSWER_TEMPERATURE,
+      ANSWER_TASK,
       trace,
       "answer"
     )

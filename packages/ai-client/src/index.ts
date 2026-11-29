@@ -1,2 +1,2 @@
-export { callAI, prompt } from "./client";
-export type { Message, CallOptions, AIResult, AIResponse, AIError } from "./client";
+export { aiChat, aiChatResult, useAI } from "./client";
+export type { AskOptions, AskResult, TaskId, Message, ChatUsage } from "./client";

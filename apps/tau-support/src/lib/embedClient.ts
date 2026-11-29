@@ -1,7 +1,8 @@
 /**
  * Browser/server client for embeddings.
  * Browser: POST /api/embed (with Platform JWT).
- * Server (BFF): call embedCore directly.
+ * Server (BFF): call the shared ai-client embeddings directly — auth already
+ * ran at the `/api/tau-data` gate.
  */
 
 export interface EmbedClientResult {
@@ -10,37 +11,11 @@ export interface EmbedClientResult {
   dimensions: number;
 }
 
-type EmbedCoreModule = {
-  embedTexts: (input: string[]) => Promise<EmbedClientResult>;
-};
-
-async function loadEmbedCore(): Promise<EmbedCoreModule> {
-  // Absolute URL from this file. A bare relative specifier breaks under Vite
-  // SSR: `new Function` loses import.meta, so Node resolves against
-  // vite/dist/node/chunks/ → vite/dist/server/embedCore.js (missing).
-  // Prefer `.ts` (Vite SSR); fall back to `.js` (Node / Vercel).
-  const importer = new Function(
-    "specifier",
-    "return import(specifier)"
-  ) as (specifier: string) => Promise<EmbedCoreModule>;
-  const candidates = [
-    new URL("../../server/embedCore.ts", import.meta.url).href,
-    new URL("../../server/embedCore.js", import.meta.url).href,
-  ];
-  let lastErr: unknown;
-  for (const specifier of candidates) {
-    try {
-      return await importer(specifier);
-    } catch (err) {
-      lastErr = err;
-    }
-  }
-  throw lastErr;
-}
-
 export async function embedTexts(texts: string[]): Promise<EmbedClientResult> {
   if (typeof window === "undefined") {
-    const mod = await loadEmbedCore();
+    // Same pattern as rewriteRetrievalQuery: Vite SSR maps this to the source
+    // in dev; Vercel bundles the built package.
+    const mod = await import("@workspace/ai-client/server");
     return mod.embedTexts(texts);
   }
 

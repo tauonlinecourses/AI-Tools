@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import vercelHandler from "@workspace/ai-client/vercel";
+import { createChatRoute } from "@workspace/ai-client/vercel";
 import { withPlatformAuth } from "@workspace/auth/server";
 
 /**
@@ -7,7 +7,8 @@ import { withPlatformAuth } from "@workspace/auth/server";
  * - apps/hub/src/tools.config.ts
  * - ToolAuthGate in src/main.tsx
  * - group_tools rows for this tool
+ * - the `toolIds` of this tool's tasks in packages/ai-client/src/server/tasks.ts
  */
 const TOOL_ID = "your-tool-id";
 
-export default withPlatformAuth(vercelHandler, { toolId: TOOL_ID });
+export default createChatRoute({ toolId: TOOL_ID, withAuth: withPlatformAuth });

@@ -1,21 +1,19 @@
 # AI API Flow — Architecture & Roadmap
 
-How AI calls travel from a React component to OpenAI and back, why the OpenAI
-API key never reaches the browser, and what still needs to be done to make the
-flow production-grade.
+How AI calls travel from a tool to OpenAI and back, why the OpenAI API key never
+reaches the browser, and how to add or change an AI feature.
 
-> Related docs: [secure-ai-client.md](./secure-ai-client.md) (implementation guide + the
-> five hard constraints) and [06-packages-ai-client.md](./06-packages-ai-client.md)
-> (`@workspace/ai-client` package internals).
+> Related docs: [secure-ai-client.md](./secure-ai-client.md) (historical migration guide) and
+> [06-packages-ai-client.md](./06-packages-ai-client.md) (`@workspace/ai-client` package internals).
 
 ---
 
 ## 1. Goal
 
-The OpenAI API key must **never** appear in the browser bundle. Every tool app exposes a
-single serverless route (`/api/chat`). React components call that route through a shared
-fetch wrapper — they never import the OpenAI SDK or touch a key. All OpenAI logic lives in
-one shared file so there is exactly one place to audit and harden.
+- The OpenAI API key never appears in the browser bundle.
+- Every AI call is a **named task**. The server decides each task's model, temperature and
+  output format, so callers can't pick an expensive model or another tool's prompt.
+- All provider code lives in one module, so a provider switch touches one file.
 
 ---
 
@@ -24,44 +22,51 @@ one shared file so there is exactly one place to audit and harden.
 ```mermaid
 flowchart LR
   subgraph Browser
-    C1[React Component]
-    Client["@workspace/ai-client/client<br/>useAI() / aiChat()"]
+    C1[Tool component / lib]
+    Client["@workspace/ai-client/client<br/>useAI() / aiChat({ task, ... })"]
   end
 
   subgraph Vercel["Vercel Serverless Function (Node.js runtime)"]
-    Route["apps/*/api/chat.ts<br/>re-exports @workspace/ai-client/vercel"]
-    Adapter["vercel.ts<br/>req/res ↔ Request/Response"]
-    Server["server.ts<br/>handler() — the only file with the SDK + key"]
+    Route["apps/*/api/chat.ts<br/>createChatRoute({ toolId, withAuth })"]
+    Handler["server/handler.ts<br/>validate · task lookup · tool check · limits · metrics"]
+    Tasks["server/tasks.ts<br/>TASKS registry"]
+    Provider["server/providers/openai.ts<br/>the only file with the SDK + key"]
+    ServerCode["server code (tau-data, /api/ask)<br/>runChat(req, { toolId })"]
   end
 
-  subgraph OpenAI
-    API["OpenAI API"]
-  end
+  API["OpenAI API"]
 
-  C1 -->|"ask(...)"| Client
-  Client -->|"POST /api/chat (JSON)"| Route
-  Route --> Adapter
-  Adapter -->|"Web Request"| Server
-  Server -->|"OPENAI_API_KEY (server env only)"| API
-  API -->|"{ content }"| Server
-  Server --> Adapter
-  Adapter -->|"JSON"| Client
-  Client -->|"string"| C1
+  C1 -->|"ask / aiChat"| Client
+  Client -->|"POST /api/chat { task, messages, systemPrompt }"| Route
+  Route -->|"withPlatformAuth(toolId)"| Handler
+  ServerCode --> Handler
+  Handler --> Tasks
+  Handler --> Provider
+  Provider -->|"OPENAI_API_KEY (server env only)"| API
+  Handler -->|"{ content, usage, task, model }"| Client
 ```
 
 **Step by step:**
 
-1. A component calls `ask({ messages, systemPrompt?, model?, temperature?, responseFormat? })`
-   from the `useAI()` hook (or the lower-level `aiChat()`), imported from
-   `@workspace/ai-client/client`.
-2. That wrapper does a `fetch("/api/chat", { method: "POST", ... })` — a relative URL, no key.
-3. Vercel routes `/api/chat` to `apps/<app>/api/chat.ts`, which re-exports the default handler
-   from `@workspace/ai-client/vercel`.
-4. `vercel.ts` adapts Vercel's Node `(req, res)` into a Web `Request`, calls the shared
-   `handler()` in `server.ts`, and writes the `Response` back to `res`.
-5. `server.ts` reads `OPENAI_API_KEY` from server env, calls the OpenAI SDK, and returns
-   `{ content }` (or a structured error).
-6. The wrapper resolves to a plain string for the component.
+1. A tool calls `ask({ task, messages, systemPrompt? })` from `useAI()`, or `aiChat()` /
+   `aiChatResult()`, imported from `@workspace/ai-client/client`.
+2. The client POSTs to the relative `/api/chat` with the Platform JWT. There is no key in the browser.
+3. `apps/<app>/api/chat.ts` is `createChatRoute({ toolId, withAuth: withPlatformAuth })`. Auth
+   checks the user is approved and entitled to `toolId`.
+4. `handler.ts` looks the task up in `TASKS`. It rejects:
+   - unknown tasks (400)
+   - tasks registered for another tool (403)
+   - requests that still send `model`, `temperature` or `responseFormat` (400)
+
+   It then applies the size limits.
+5. `providers/openai.ts` sends the task's model, temperature and (for JSON tasks) a strict
+   `json_schema` response format.
+6. The response is `{ content, usage, task, model }`. `aiChat()` resolves to `content`;
+   `aiChatResult()` and `useAI().usage` also expose token usage.
+
+Server code that already passed an auth gate (tau-support's `/api/tau-data`, virtual-support's
+`/api/ask`) calls `runChat(request, { toolId })` directly. It runs the same validation and limits,
+with no fake HTTP request.
 
 ---
 
@@ -69,71 +74,71 @@ flowchart LR
 
 | File | Role | Runs where |
 | --- | --- | --- |
-| `packages/ai-client/src/client.ts` | `useAI()` hook + `aiChat()` fetch wrapper. No SDK, no key. | Browser |
-| `packages/ai-client/src/server.ts` | `handler(request: Request)` — the **only** file that imports the OpenAI SDK and reads `OPENAI_API_KEY`. | Server |
-| `packages/ai-client/src/vercel.ts` | Adapts Vercel Node `(req, res)` ↔ Web `Request`/`Response`; default export used as the function entry. | Server |
-| `packages/ai-client/vercel.cjs` | Package `./vercel` entry — `module.exports = fn` so Node ESM default-import works in `"type": "module"` apps. | Server |
-| `apps/*/api/chat.ts` | One line: `withPlatformAuth(vercelHandler, { toolId })` from `@workspace/auth/server` (Platform Auth gate), then `@workspace/ai-client/vercel`. | Server |
-| `packages/ai-client/tsconfig.build.json` | Compiles `src/*` → `dist/*.js` so the Node runtime can import compiled JS (not raw `.ts`). | Build |
+| `packages/ai-client/src/client.ts` | `useAI()`, `aiChat()`, `aiChatResult()`. No SDK, no key. | Browser |
+| `packages/ai-client/src/server/tasks.ts` | `TASKS`: task id → owning tool ids, model, temperature, output (text / JSON schema). Browser-safe, so callers can import `TaskId`. | Both |
+| `packages/ai-client/src/server/handler.ts` | `handler(request, { toolId })` / `executeChat`: validation, task + tool check, limits, metrics. Provider-neutral. | Server |
+| `packages/ai-client/src/server/runChat.ts` | In-process call for server code; throws `AIRequestError` with the status. | Server |
+| `packages/ai-client/src/server/embed.ts` | Shared embeddings (`text-embedding-3-small`, 1536 dims) + `/api/embed` body parser. | Server |
+| `packages/ai-client/src/server/providers/openai.ts` | The **only** file importing `openai` or reading `OPENAI_API_KEY` (chat + embeddings). | Server |
+| `packages/ai-client/src/vercel.ts` + `vercel.cjs` | `createChatRoute` / `createChatBridge`: Vercel `(req, res)` ↔ Web `Request`/`Response`. `scripts/check-vercel-export.mjs` checks the ESM import after every build. | Server |
+| `apps/*/api/chat.ts` | One line: `createChatRoute({ toolId: "…", withAuth: withPlatformAuth })`. | Server |
+
+Tools with AI today: **tau-support**, **video-curator**, **virtual-support**, and the
+**tool-starter** template. course-builder, mbz-explorer and the hub have no `/api/chat`.
 
 ---
 
-## 4. Why it is secure today
+## 4. Adding or changing an AI feature
 
-- **The key never reaches the browser.** It is read only server-side (`server.ts` via
-  `globalThis.process`), and is never prefixed with `VITE_`, so bundlers cannot inline it.
-- **Single choke point.** All AI traffic flows through one shared `handler()` — one place to
-  audit, patch, or add controls.
-- **Auth on every live `/api/chat`.** Each app wraps the shared handler in `withPlatformAuth`
-  (`@workspace/auth/server`): Platform Bearer JWT + approved + tool entitlement (the hub passes
-  no `toolId`, so approved only). Local `vite dev` runs the same file. See [security.md](./security.md).
-- **Cost / input guardrails in `server.ts`.** Model allowlist (`gpt-4o`, `gpt-4o-mini`), hard
-  `max_tokens` (4096), message count/size caps (`413` when oversized), stdout metrics
-  (`status`, `model`, `messageCount`, `latencyMs` — never prompt text).
-- **Clean separation of concerns.** Browser code imports only `.../client`; the SDK and key
-  live exclusively in the serverless function.
-- **Structured errors.** Failures return JSON (`{ error, details? }`) with sensible status
-  codes instead of leaking stack traces; the missing-key case is handled gracefully.
+1. Add a task to `TASKS` in `packages/ai-client/src/server/tasks.ts`:
+   - Name it `<tool-id>.<what-it-does>`.
+   - Set `toolIds: ["<tool-id>"]`, plus the model, temperature and `output`.
+   - For JSON output, give a strict schema: build objects with `strictObject` (every property
+     required, `additionalProperties: false`).
+2. Call it with `aiChat({ task: "<tool-id>.<what>", messages, systemPrompt })` (browser) or
+   `runChat(…, { toolId })` (server). Prompts stay in the tool.
+3. Add a parity case to `src/parity.fixtures.ts`, run `pnpm --filter @workspace/ai-client test -u`
+   once, and check that the new snapshot is the request you intend.
+4. If the tool has no route yet, add `api/chat.ts` (see tool-starter). Then add the tool to the
+   expected list in `src/vercel.test.ts`.
+
+To change a model or temperature, edit the task. The parity snapshot shows the exact change.
 
 ---
 
-## 5. Roadmap — what to do before public / untrusted production
+## 5. Tests
 
-The flow is production-ready for **internal staff behind Platform Auth**. For a
-**public or less-trusted deployment**, address the items below (roughly in priority order).
+| Test | What it proves |
+| --- | --- |
+| `packages/ai-client/src/parity.test.ts` | Snapshot of the exact OpenAI request per task (recorded before the restructure). Any unintended change fails. |
+| `packages/ai-client/src/server.test.ts`, `tasks.test.ts`, `embed.test.ts`, `vercel.test.ts` | Validation, limits, task/tool checks, error hiding, usage, embeddings, route wiring for every app. |
+| `apps/*/…/*.test.ts` (segmentTranscript, aiTasks, questionDashboard, askHandler) | Each tool sends its task and turns canned model output into the right result. |
+| `pnpm --filter @workspace/ai-client smoke` | **Live, costs a few cents, never in CI.** Runs every tool's real prompts through OpenAI (retrieval stubbed). Results go to `packages/ai-client/smoke-results/` (git-ignored); set `SMOKE_LABEL` to name a run. |
 
-### 5.1 Rate limiting / abuse protection
-- **Problem:** an approved user (or stolen JWT) can still hammer the endpoint.
-- **Do:** add per-IP / per-user rate limiting (e.g. Vercel KV / Upstash Redis token bucket).
+---
 
-### 5.2 Per-user / day budgets
-- **Problem:** `max_tokens` caps a single response, not cumulative spend.
-- **Do:** track spend per user/day with a hard cutoff.
+## 6. Why it is secure today
 
-### 5.3 Richer observability
-- **Problem:** stdout metrics are enough for Vercel logs, not dashboards or alerts.
-- **Do:** ship metrics to a sink (latency, error rate, tokens) without logging prompts.
+- **The key never reaches the browser.** It is read only in `providers/openai.ts`, from server
+  env, never `VITE_*`.
+- **Callers can't pick models.** The task decides; a caller sending `model` gets a 400.
+- **Tools can only run their own tasks.** The route's `toolId` must be in the task's `toolIds`.
+- **Auth on every `/api/chat`.** `withPlatformAuth` checks the Platform JWT, approved status and
+  tool entitlement. See [security.md](./security.md).
+- **Guardrails:**
+  - `max_tokens` is always 4096.
+  - At most 40 messages, 16k chars each and 64k in total (`413` when oversized).
+  - Provider error text is never returned (it can quote the key).
+  - Stdout metrics record `task`, `toolId`, `model`, `status` and `latencyMs`, never prompt text.
 
-### 5.4 Nice-to-haves
-- **Streaming responses** — replace `Response.json({ content })` with a `ReadableStream` and
-  update `client.ts` to consume it, for faster perceived latency.
-- **Retries & timeouts** — bounded retry on transient 429/5xx from OpenAI with a request timeout.
+---
+
+## 7. Roadmap — before public / untrusted production
+
+- **Rate limiting:** per-user / per-IP token bucket (e.g. Upstash Redis).
+- **Per-user budgets:** `usage` is now returned on every call, so you can sum tokens per user/day.
+- **Observability:** ship the `ai_chat` metric lines to a dashboard.
+- **Streaming:** for faster perceived latency on long answers.
+- **Retries & timeouts:** bounded retry on transient 429/5xx.
 
 After deploy, run [prod-smoke-checklist.md](./prod-smoke-checklist.md).
-
----
-
-## 6. Status checklist
-
-| Concern | Status |
-| --- | --- |
-| API key hidden from browser | Done |
-| Single shared handler | Done |
-| Structured error handling | Done |
-| Authentication on `/api/chat` | Done (per-app wrappers + Platform Auth) |
-| Cost guardrails (`max_tokens`, model allowlist) | Done (shared `server.ts`) |
-| Input size/validation limits | Done |
-| Observability (stdout metrics) | Done (internal bar) |
-| Rate limiting | **TODO** (deferred — public / abuse hardening) |
-| Per-user budgets | **TODO** |
-| Streaming | Optional / future |

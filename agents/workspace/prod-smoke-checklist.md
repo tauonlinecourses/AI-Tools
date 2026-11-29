@@ -91,7 +91,6 @@ PowerShell examples (adjust hosts if URLs change):
 ```powershell
 # Chat without Bearer → 401
 foreach ($base in @(
-  "https://ai-tools-tauonline.vercel.app",
   "https://ai-tools-video-curator.vercel.app",
   "https://ai-tools-tau-support.vercel.app",
   "https://ai-tools-virtual-support.vercel.app"
@@ -99,7 +98,7 @@ foreach ($base in @(
   try {
     Invoke-WebRequest -Method POST -Uri "$base/api/chat" `
       -ContentType "application/json" `
-      -Body '{"messages":[{"role":"user","content":"hi"}]}' `
+      -Body '{"task":"video-curator.segment-transcript","messages":[{"role":"user","content":"hi"}]}' `
       -UseBasicParsing
   } catch {
     $_.Exception.Response.StatusCode.value__
@@ -115,7 +114,7 @@ try {
 }
 ```
 
-- [ ] Hub `/api/chat` without auth → `401`
+- [ ] Hub has no `/api/chat` any more → `404`
 - [ ] Video Curator `/api/chat` without auth → `401`
 - [ ] Tau Support `/api/chat` without auth → `401`
 - [ ] Virtual Support `/api/chat` without auth → `401`

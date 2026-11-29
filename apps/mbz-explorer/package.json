@@ -10,7 +10,6 @@
     "lint": "eslint ."
   },
   "dependencies": {
-    "@workspace/ai-client": "workspace:*",
     "@workspace/auth": "workspace:*",
     "@workspace/mbz-parser": "workspace:*",
     "@workspace/ui": "workspace:*",

@@ -331,11 +331,9 @@ export async function segmentTranscript(
     let rawJson: string
     try {
       rawJson = await aiChat({
+        task: 'video-curator.segment-transcript',
         messages: [{ role: 'user', content: prompt }],
         systemPrompt: 'You are a transcript segmentation engine. You only output valid JSON.',
-        model: 'gpt-4o-mini',
-        temperature: 0,
-        responseFormat: { type: 'json_object' },
       })
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
