@@ -20,15 +20,6 @@ const SHOW_HTML_SCRIPT_SECTION = false;
 export function ComponentBankPanel() {
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <h2 className="mb-1 text-lg font-semibold text-surface-900">
-          בנק רכיבים
-        </h2>
-        <p className="text-sm leading-relaxed text-surface-600">
-          עדכנו את הקישור ואת הטקסט, בדקו בתצוגה המקדימה, ואז העתיקו את ה־HTML.
-        </p>
-      </div>
-
       <ul className="flex flex-col gap-4">
         {COMPONENT_BANK.map((item) => (
           <li key={item.id}>
@@ -94,9 +85,9 @@ function ComponentSection({ item }: { item: ComponentBankItem }) {
           size="sm"
           variant={copied ? "secondary" : "primary"}
           onClick={handleCopy}
-          aria-label={copied ? "הועתק" : `העתק HTML של ${item.title}`}
+          aria-label={copied ? "הועתק" : `העתקת HTML של ${item.title}`}
         >
-          {copied ? "הועתק" : "העתק HTML"}
+          {copied ? "הועתק" : "העתקת HTML"}
         </Button>
       </header>
 

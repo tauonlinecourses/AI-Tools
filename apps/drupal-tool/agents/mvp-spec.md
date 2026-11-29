@@ -21,8 +21,8 @@ Catalog status: `beta` (openable on this branch; publish by merging). Hub-hosted
 ### בנק רכיבים (implemented)
 
 - Data: `src/data/componentBank.ts` — `{ id, title, description?, html, fields: { href, text }, editables? }`. `html` uses `{{href}}` / `{{text}}` placeholders; `renderComponentHtml` fills them for preview + copy.
-- UI: `src/components/ComponentBankPanel.tsx` — vertical list of sections.
-- Each section: title + **העתק HTML**; **preview** + **settings** inputs (קישור הכפתור, טקסט הכפתור). Changing inputs updates live preview and the copied HTML.
+- UI: `src/components/ComponentBankPanel.tsx` — vertical list of sections (no page-level title/subtitle; the mode toggle already labels the page).
+- Each section: title + **העתקת HTML**; **preview** + **settings** inputs (קישור הכפתור, טקסט הכפתור). Changing inputs updates live preview and the copied HTML.
 - Raw HTML script pane is **hidden** (not deleted) via `SHOW_HTML_SCRIPT_SECTION = false`.
 - User-facing copy must not use em/en dashes (`—` / `–`).
 
