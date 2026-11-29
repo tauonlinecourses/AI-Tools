@@ -46,12 +46,14 @@ describe("OpenAI request parity per task", () => {
 
   for (const c of PARITY_CASES) {
     it(c.task, async () => {
+      // Before the task registry: `{ ...c.legacy, messages, systemPrompt }`.
       const res = await handler(
         post({
-          ...c.legacy,
+          task: c.task,
           messages: c.messages,
           ...(c.systemPrompt ? { systemPrompt: c.systemPrompt } : {}),
-        })
+        }),
+        { toolId: c.toolId }
       );
       expect(res.status).toBe(200);
       expect(calls).toHaveLength(1);

@@ -13,7 +13,9 @@ export default function App() {
     if (!userInput.trim()) return;
     setResult(null);
 
+    // Add your own task to packages/ai-client/src/server/tasks.ts.
     const response = await ask({
+      task: "tool-starter.example",
       messages: [{ role: "user", content: userInput }],
       systemPrompt: "You are a helpful assistant.",
     });

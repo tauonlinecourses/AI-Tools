@@ -26,8 +26,7 @@ export default defineConfig(({ mode }) => {
             "VITE_PLATFORM_SUPABASE_ANON_KEY",
             "VITE_SUPABASE_URL",
             "VITE_SUPABASE_ANON_KEY",
-            "SUPABASE_SERVICE_ROLE_KEY",
-            "OPENAI_API_KEY"
+            "SUPABASE_SERVICE_ROLE_KEY"
           ),
           // Prefer explicit platform vars; fall back to course-builder-style VITE_*.
           ["PLATFORM_SUPABASE_URL", "VITE_PLATFORM_SUPABASE_URL"],

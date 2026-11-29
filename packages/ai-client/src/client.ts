@@ -1,32 +1,22 @@
 import { useState, useCallback } from "react";
+import type { TaskId } from "./server/tasks";
+import type { ChatUsage, Message } from "./server/types";
 
-export interface Message {
-  role: "user" | "assistant" | "system";
-  content: string;
-}
+export type { TaskId, Message, ChatUsage };
 
-export interface CallOptions {
-  model?:        string;
-  maxTokens?:    number;
-  systemPrompt?: string;
-  temperature?:  number;
-}
-
-export interface AIResponse { text: string; error: null; }
-export interface AIError    { text: null;   error: string; }
-export type AIResult = AIResponse | AIError;
-
+/** Model and sampling settings come from the task on the server. */
 export type AskOptions = {
+  task: TaskId;
   messages: Message[];
-  model?: string;
   systemPrompt?: string;
-  temperature?: number;
-  responseFormat?: { type: 'text' | 'json_object' };
 };
 
-/**
- * Low-level fetch call to /api/chat. Use useAI() in components instead.
- */
+export type AskResult = {
+  content: string;
+  /** Null when the provider omits token counts. */
+  usage: ChatUsage | null;
+};
+
 type AuthClient = { authFetch: typeof fetch };
 
 async function loadAuthClient(): Promise<AuthClient | null> {
@@ -48,7 +38,8 @@ async function loadAuthClient(): Promise<AuthClient | null> {
   }
 }
 
-export async function aiChat(options: AskOptions): Promise<string> {
+/** POST /api/chat with the Platform JWT. Returns content and token usage. */
+export async function aiChatResult(options: AskOptions): Promise<AskResult> {
   const auth = await loadAuthClient();
   const res = await (auth?.authFetch ?? fetch)("/api/chat", {
     method: "POST",
@@ -61,25 +52,36 @@ export async function aiChat(options: AskOptions): Promise<string> {
     throw new Error(`AI request failed (${res.status}): ${error}`);
   }
 
-  const data = await res.json();
-  return data.content as string;
+  const data = (await res.json()) as { content?: unknown; usage?: ChatUsage | null };
+  return {
+    content: typeof data.content === "string" ? data.content : "",
+    usage: data.usage ?? null,
+  };
+}
+
+/** Same as aiChatResult, returning only the text. */
+export async function aiChat(options: AskOptions): Promise<string> {
+  return (await aiChatResult(options)).content;
 }
 
 /**
- * React hook. Use this in all tool components.
+ * React hook. Use this in tool components.
  *
- * const { ask, loading, error } = useAI();
- * const result = await ask({ messages: [{ role: 'user', content: prompt }] });
+ * const { ask, loading, error, usage } = useAI();
+ * const text = await ask({ task: "tool-starter.example", messages: [{ role: "user", content }] });
  */
 export function useAI() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [usage, setUsage] = useState<ChatUsage | null>(null);
 
   const ask = useCallback(async (options: AskOptions): Promise<string | null> => {
     setLoading(true);
     setError(null);
     try {
-      return await aiChat(options);
+      const result = await aiChatResult(options);
+      setUsage(result.usage);
+      return result.content;
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Unknown error";
       setError(msg);
@@ -89,34 +91,5 @@ export function useAI() {
     }
   }, []);
 
-  return { ask, loading, error };
-}
-
-/**
- * Legacy wrapper, preserved so existing `@workspace/ai-client` (index.ts)
- * imports keep working. Routes through the secure /api/chat endpoint —
- * the API key never reaches the browser.
- */
-export async function callAI(
-  messages: Message[],
-  options: CallOptions = {}
-): Promise<AIResult> {
-  const { model, systemPrompt } = options;
-
-  try {
-    const text = await aiChat({ messages, model, systemPrompt });
-    return { text, error: null };
-  } catch (err) {
-    return {
-      text:  null,
-      error: err instanceof Error ? err.message : "Unknown error",
-    };
-  }
-}
-
-export async function prompt(
-  userMessage: string,
-  options: CallOptions = {}
-): Promise<AIResult> {
-  return callAI([{ role: "user", content: userMessage }], options);
+  return { ask, loading, error, usage };
 }

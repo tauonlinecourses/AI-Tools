@@ -51,8 +51,6 @@ const RULE_CATEGORIES = [
 const SNAPSHOT_ID = "singleton";
 const MAX_SNIPPET_CHARS = 120;
 const BODY_LOOKUP_BATCH = 100;
-/** Per-question sorting: cheap model, tested at 83% on 18 hand-labeled rows. */
-const CATEGORY_MODEL = "gpt-4o-mini";
 /** Bump when QUESTION_CATEGORY_PROMPT changes, so every question is re-sorted. */
 const CATEGORY_PROMPT_VERSION = "3";
 const CATEGORY_BATCH_SIZE = 40;
@@ -64,7 +62,7 @@ const MAX_BODY_DISPLAY_CHARS = 3000;
 const MIGRATION_HINT =
   "טבלאות הדשבורד חסרות. יש להריץ את migrations 010_question_dashboard.sql ו-011_question_categories.sql ב-Supabase.";
 
-interface ThreadRow {
+export interface ThreadRow {
   campus_thread_id: string;
   course_id: string;
   title: string | null;
@@ -255,15 +253,19 @@ function categoryKey(contentHash: string): string {
   return `${contentHash}:${CATEGORY_PROMPT_VERSION}`;
 }
 
-/** One batch → category per thread id; a failed call returns an empty map. */
-async function categorizeBatch(
+/**
+ * One batch → category per thread id; a failed call returns an empty map.
+ * Exported for questionDashboard.test.ts.
+ */
+export async function categorizeBatch(
   batch: ThreadRow[]
 ): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   try {
     const answers = parseIndexedAnswers(
       await serverChat({
-        model: CATEGORY_MODEL,
+        // gpt-4o-mini (see the task registry): tested at 83% on 18 hand-labeled rows.
+        task: "tau-support.categorize-questions",
         messages: [
           {
             role: "user",
@@ -271,8 +273,6 @@ async function categorizeBatch(
           },
         ],
         systemPrompt: QUESTION_CATEGORY_PROMPT,
-        temperature: 0.1,
-        responseFormat: { type: "json_object" },
       })
     );
     answers.forEach((name, i) => {
@@ -435,21 +435,13 @@ export async function buildDashboardSnapshot(): Promise<DashboardStepResult> {
 }
 
 type ChatOptions = Parameters<
-  typeof import("@workspace/ai-client/client").aiChat
+  typeof import("@workspace/ai-client/server").runChat
 >[0];
 
+/** In-process chat: auth already ran at the `/api/tau-data` gate. */
 async function serverChat(options: ChatOptions): Promise<string> {
-  const { handler } = await import("@workspace/ai-client/server");
-  const res = await handler(
-    new Request("http://local/api/chat", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(options),
-    })
-  );
-  if (!res.ok) throw new Error(`AI request failed (${res.status})`);
-  const data = (await res.json()) as { content?: string };
-  return data.content ?? "";
+  const { runChat } = await import("@workspace/ai-client/server");
+  return (await runChat(options, { toolId: "tau-support" })).content;
 }
 
 /** Exported for scripts/category-test.smoke.ts, which tests per-question sorting. */

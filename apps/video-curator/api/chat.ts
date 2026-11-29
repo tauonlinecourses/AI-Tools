@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import vercelHandler from "@workspace/ai-client/vercel";
+import { createChatRoute } from "@workspace/ai-client/vercel";
 import { withPlatformAuth } from "@workspace/auth/server";
 
-export default withPlatformAuth(vercelHandler, { toolId: "video-curator" });
+export default createChatRoute({ toolId: "video-curator", withAuth: withPlatformAuth });

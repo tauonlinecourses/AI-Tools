@@ -1,6 +1,17 @@
 /// <reference types="node" />
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { handler } from './server';
+import { handler } from './server/handler';
+
+type VercelHandler = (req: VercelRequest, res: VercelResponse) => Promise<void>;
+
+/**
+ * `withPlatformAuth` from `@workspace/auth/server`. Passed in by the app so
+ * this package does not compile against the auth build.
+ */
+export type WithAuth = (
+  handler: VercelHandler,
+  options: { toolId: string }
+) => (req: VercelRequest, res: VercelResponse) => unknown;
 
 function toWebRequest(req: VercelRequest): Request {
   const proto = (req.headers['x-forwarded-proto'] as string | undefined) ?? 'https';
@@ -46,18 +57,31 @@ async function sendWebResponse(webRes: Response, res: VercelResponse): Promise<v
   res.end(await webRes.text());
 }
 
-/** Vercel Node.js serverless entry — bridges req/res to the Web `handler`. */
-export default async function vercelHandler(req: VercelRequest, res: VercelResponse) {
-  try {
-    const webRes = await handler(toWebRequest(req));
-    await sendWebResponse(webRes, res);
-  } catch (err) {
-    console.error(
-      JSON.stringify({
-        event: 'ai_chat_bridge_failed',
-        name: err instanceof Error ? err.name : typeof err,
-      })
-    );
-    res.status(500).json({ error: 'Server error' });
-  }
+/** Bridges Vercel req/res to the Web `handler` for one tool (no auth). */
+export function createChatBridge(toolId: string): VercelHandler {
+  return async (req, res) => {
+    try {
+      const webRes = await handler(toWebRequest(req), { toolId });
+      await sendWebResponse(webRes, res);
+    } catch (err) {
+      console.error(
+        JSON.stringify({
+          event: 'ai_chat_bridge_failed',
+          toolId,
+          name: err instanceof Error ? err.name : typeof err,
+        })
+      );
+      res.status(500).json({ error: 'Server error' });
+    }
+  };
+}
+
+/**
+ * An app's whole `api/chat.ts`:
+ *   export default createChatRoute({ toolId: "video-curator", withAuth: withPlatformAuth });
+ * Auth checks the user has access to `toolId`; the handler then only runs
+ * tasks registered for that tool.
+ */
+export function createChatRoute(options: { toolId: string; withAuth: WithAuth }) {
+  return options.withAuth(createChatBridge(options.toolId), { toolId: options.toolId });
 }

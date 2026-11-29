@@ -290,9 +290,9 @@ export async function draftAnswerForQuestion(
 
   try {
     const draft = await aiChat({
+      task: "tau-support.draft-answer",
       messages: [{ role: "user", content: userMessage }],
       systemPrompt: SYSTEM_PROMPT,
-      temperature: 0.2,
     });
 
     const trimmed = (draft ?? "").trim();
