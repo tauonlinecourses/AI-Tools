@@ -1,5 +1,5 @@
 ﻿<!-- AGENT DOC: Step 6 — apps/tool-starter template -->
-<!-- Topic: tool template, api/chat re-export, starter App with useAI -->
+<!-- Topic: tool template, api/chat route, starter App with useAI -->
 <!-- Part of: agents/workspace/ — start at README.md -->
 
 > **Agents:** Read [README.md](./README.md) first for the full map. This file is **part 9 of 10**.
@@ -75,20 +75,20 @@ New tools copied from the starter also need an `eslint.config.mjs` (see [03-pack
 
 ### `apps/tool-starter/api/chat.ts`
 
-Serverless AI route. It is a **pass-through only**: Platform Auth (`withPlatformAuth`) around the
-shared handler in `packages/ai-client/src/server.ts`, which is the sole place that touches the
-OpenAI SDK and `OPENAI_API_KEY`. Copy this file into every new tool and change only `TOOL_ID`.
-See [06-packages-ai-client.md](./06-packages-ai-client.md) and
-[secure-ai-client.md](./secure-ai-client.md).
+Serverless AI route. It is a **pass-through only**: `createChatRoute` wraps the shared handler
+in Platform Auth (`withPlatformAuth`) and only runs tasks registered for `TOOL_ID` in
+`packages/ai-client/src/server/tasks.ts`. Copy this file into every new tool, change `TOOL_ID`,
+and add the tool's tasks to `TASKS` (rename `tool-starter.example`). See
+[ai-api-flow.md](./ai-api-flow.md) § "Adding or changing an AI feature".
 
 ```typescript
 /// <reference types="node" />
-import vercelHandler from "@workspace/ai-client/vercel";
+import { createChatRoute } from "@workspace/ai-client/vercel";
 import { withPlatformAuth } from "@workspace/auth/server";
 
 const TOOL_ID = "your-tool-id";
 
-export default withPlatformAuth(vercelHandler, { toolId: TOOL_ID });
+export default createChatRoute({ toolId: TOOL_ID, withAuth: withPlatformAuth });
 ```
 
 ### `apps/tool-starter/tailwind.config.ts`
@@ -199,7 +199,9 @@ export default function App() {
     if (!userInput.trim()) return;
     setResult(null);
 
+    // Add your own task to packages/ai-client/src/server/tasks.ts.
     const response = await ask({
+      task: "tool-starter.example",
       messages: [{ role: "user", content: userInput }],
       systemPrompt: "You are a helpful assistant.",
     });

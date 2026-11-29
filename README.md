@@ -42,41 +42,27 @@ The OpenAI API key **never** reaches the browser. All AI calls go through a shar
 
 ```mermaid
 flowchart LR
-  subgraph Browser
-    C1[React Component]
-  end
+  C1["Tool code<br/>aiChat({ task, messages })"]
+  Route["apps/*/api/chat.ts<br/>createChatRoute({ toolId })"]
+  Handler["ai-client handler<br/>task registry · limits"]
+  Provider["providers/openai.ts<br/>OPENAI_API_KEY"]
+  API["OpenAI API"]
 
-  subgraph SharedPackage["packages/ai-client"]
-    Client["client.ts<br/>useAI() / aiChat()"]
-    Server["server.ts<br/>handler()"]
-  end
-
-  subgraph Vercel["Vercel Serverless Function"]
-    Route["apps/*/api/chat.ts<br/>re-exports handler"]
-  end
-
-  subgraph OpenAI
-    API["OpenAI API"]
-  end
-
-  C1 -->|"fetch /api/chat"| Client
-  Client -->|"POST /api/chat"| Route
-  Route -->|"delegates"| Server
-  Server -->|"OPENAI_API_KEY<br/>(server env only)"| API
-  API -->|"{ content }"| Server
-  Server -->|"Response.json"| Route
-  Route -->|"JSON"| Client
-  Client -->|"string"| C1
+  C1 -->|"POST /api/chat"| Route
+  Route -->|"Platform Auth"| Handler
+  Handler --> Provider
+  Provider --> API
+  Handler -->|"{ content, usage }"| C1
 ```
 
 **Key points:**
-- `client.ts` is browser-safe — no SDK, no key. Components import `useAI()` or `aiChat()` from `@workspace/ai-client/client`.
-- `server.ts` is the **only** file that imports the OpenAI SDK or reads `OPENAI_API_KEY`. It runs as a Vercel serverless function (Node.js runtime — Edge cannot bundle monorepo workspace imports).
-- Each app's `api/chat.ts` is one line: `export default withPlatformAuth(vercelHandler, { toolId })`. `withPlatformAuth` (from `@workspace/auth/server`) checks the Platform login, approved status and tool access; `@workspace/ai-client/vercel` bridges Vercel `req`/`res` → Web `handler`.
-- Supports `model`, `systemPrompt`, `temperature`, and `responseFormat` (JSON mode) — e.g. video-curator uses `gpt-4o-mini` with `temperature: 0` and `responseFormat: { type: 'json_object' }` for transcript segmentation.
-- Local dev: `vite dev` runs each app's real `api/*.ts` handlers (including `/api/chat`) through `packages/dev-api`, the dev-only `vercelApiPlugin` in every `vite.config.ts`.
+- **Callers name a task; they never pick settings.** Tools call `aiChat({ task, messages, systemPrompt })` (or `useAI()`) from `@workspace/ai-client/client`. The task registry in `packages/ai-client/src/server/tasks.ts` decides each task's model, temperature and JSON schema, and which tool may run it.
+- **One file holds the key.** `packages/ai-client/src/server/providers/openai.ts` is the **only** file that imports the OpenAI SDK or reads `OPENAI_API_KEY`. It runs in Vercel serverless functions (Node.js runtime).
+- **Routes are one line.** Each AI tool's `api/chat.ts` is `createChatRoute({ toolId, withAuth: withPlatformAuth })`: Platform login, approved status and tool access, then the shared handler. Server code that already passed auth calls `runChat(request, { toolId })`.
+- **AI tools today:** tau-support, video-curator, virtual-support (plus the tool-starter template). Embeddings are shared from `@workspace/ai-client/server`.
+- **Local dev:** `vite dev` runs each app's real `api/*.ts` handlers through `packages/dev-api`.
 
-See [`agents/workspace/secure-ai-client.md`](agents/workspace/secure-ai-client.md) for the full architecture guide and rules.
+See [`agents/workspace/ai-api-flow.md`](agents/workspace/ai-api-flow.md) for the architecture, tests and how to add a task.
 
 ## Tech stack
 
@@ -95,6 +81,7 @@ pnpm dev
 2. In the copy, set `"name": "tool-myname"` in `package.json`
 3. Pick a free Vite port in `vite.config.ts` (hub `5173`, video-curator `5174`, tool-starter `5175`, course-builder `5176`, mbz-explorer `5177`, tau-support `5178`, dictionary-tool `5179`, virtual-support `5180`, next free…)
 4. Build the tool in `src/App.tsx` (keep `PageLayout`)
+   - Using AI: set `TOOL_ID` in `api/chat.ts` and add your tasks to `packages/ai-client/src/server/tasks.ts` (see [`ai-api-flow.md`](agents/workspace/ai-api-flow.md)). No AI: delete `api/chat.ts` and the `@workspace/ai-client` dependency.
 5. Register it in `apps/hub/src/tools.config.ts` with `devUrl` (`http://localhost:<port>`) and a placeholder `url`
 6. Deploy on Vercel (one project per app):
    - **Root Directory:** `apps/tool-myname`
