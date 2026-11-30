@@ -13,9 +13,9 @@ Catalog status: `beta` (openable on this branch; publish by merging). Hub-hosted
 ## Current UI
 
 - Hebrew `PageLayout` shell.
-- Centered main container: **70% × 80%** of the area under the hub header (`calc(100vh - 3rem)` stage). Inline `width`/`height` so sizing is reliable when hub-hosted. Mode toggle on top; content fills the rest and scrolls if needed.
-- RTL order puts **בנק רכיבים** on the right and **מחולל תמונות** on the left. Active segment is black/white (course-builder segmented pattern).
-- Toggle switches page body between `ComponentBankPanel` and `ImageGeneratorPanel`.
+- Centered main container: **94% × 92%** of the area under the hub header (`calc(100vh - 3rem)` stage) for every mode. Inline `width`/`height` so sizing is reliable when hub-hosted. Mode toggle on top; content fills the rest and scrolls if needed.
+- RTL order: **בנק רכיבים** (right), **מחולל תמונות**, **בדיקת QA** (left). Active segment is black/white (course-builder segmented pattern).
+- Toggle switches page body between `ComponentBankPanel`, `ImageGeneratorPanel`, and `QaPanel`.
 - Default mode: `components` (בנק רכיבים).
 - `PageLayout` uses `maxWidth="full"` + `padded={false}`.
 
@@ -29,9 +29,9 @@ Catalog status: `beta` (openable on this branch; publish by merging). Hub-hosted
 
 ### בדיקת QA (implemented)
 
-- Third segment in the mode toggle (leftmost in RTL). The QA mode uses a larger container (94% x 92%).
-- Tabs: **בדיקת עמוד** (URL, optional Word spec, AI toggle, run) and **צ'קליסט** (rules, Word/PDF export).
-- Report: score, counts (click to filter), sections טקסט / צבעים / קישורים / מבנה / התאמה למסמך, **הצג בעמוד** highlights the element in the sandboxed preview, **לא בעיה** hides a finding from the score and exports. Export to PDF (print) or Word.
+- Third segment in the mode toggle (leftmost in RTL). Same outer container size as the other modes.
+- Top row (RTL): URL / Word upload / AI / run on the **right**; stage pills next; **צ'קליסט** toggle at the **far left**. No separate "בדיקת עמוד" tab. Toggling צ'קליסט swaps the body to the rules list.
+- Report: score, counts (click to filter), sections טקסט / צבעים / קישורים / מבנה / התאמה למסמך each with a section colour (`SECTION_COLORS`). All active findings with a selector are marked on the preview by default in that section’s colour; clicking a finding row scrolls to that element and gives it a stronger focus ring (`qa-highlight-focus`) without clearing the others; **לא בעיה** hides a finding from the score, exports, and preview marks. Export to PDF (print) or Word.
 - Server: hub route `apps/hub/api/drupal-qa.ts` (`drupal-tool` access). AI tasks: `drupal-tool.proofread`, `drupal-tool.link-match`, `drupal-tool.spec-compare`.
 - Full design and limits: [`qa-plan.md`](./qa-plan.md).
 

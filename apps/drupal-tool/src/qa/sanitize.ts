@@ -6,7 +6,20 @@
  * Content-Security-Policy (`base-uri 'self'`) is inherited by `srcdoc` frames.
  */
 
+import { SECTION_COLORS } from "./checklist";
+import type { SectionId } from "./types";
+
 export const HIGHLIGHT_CLASS = "qa-highlight";
+/** Extra ring on the last finding the user clicked in the report. */
+export const HIGHLIGHT_FOCUS_CLASS = "qa-highlight-focus";
+
+export function highlightClassForSection(section: SectionId): string {
+  return `${HIGHLIGHT_CLASS} ${HIGHLIGHT_CLASS}-${section}`;
+}
+
+export const HIGHLIGHT_SECTION_CLASSES = (Object.keys(SECTION_COLORS) as SectionId[]).map(
+  (id) => `${HIGHLIGHT_CLASS}-${id}`,
+);
 
 const REMOVE = [
   "script", "noscript", "iframe", "frame", "frameset", "object", "embed", "applet",
@@ -82,10 +95,20 @@ export function sanitizeDocument(doc: Document, baseUrl: string): Document {
     s.textContent = absCss(s.textContent ?? "", baseUrl);
   });
 
+  const sectionCss = (Object.entries(SECTION_COLORS) as [SectionId, (typeof SECTION_COLORS)[SectionId]][])
+    .map(
+      ([id, c]) =>
+        `.${HIGHLIGHT_CLASS}-${id} { outline: 3px solid ${c.hex} !important; outline-offset: 2px !important; background-color: ${c.soft} !important; scroll-margin: 120px; }
+         .${HIGHLIGHT_CLASS}-${id}.${HIGHLIGHT_FOCUS_CLASS} { outline-width: 5px !important; outline-offset: 3px !important; box-shadow: 0 0 0 4px ${c.soft}, 0 0 16px ${c.hex}88 !important; }`,
+    )
+    .join("\n");
+
   const style = doc.createElement("style");
   style.textContent = `
     a, button, input, select, textarea, label { pointer-events: none !important; }
-    .${HIGHLIGHT_CLASS} { outline: 3px solid #f97316 !important; outline-offset: 2px !important; background-color: rgba(249, 115, 22, 0.12) !important; scroll-margin: 120px; }
+    .${HIGHLIGHT_CLASS} { scroll-margin: 120px; }
+    .${HIGHLIGHT_FOCUS_CLASS} { z-index: 2; position: relative; }
+    ${sectionCss}
   `;
   (doc.head ?? doc.documentElement).appendChild(style);
   return doc;

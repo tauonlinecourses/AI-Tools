@@ -1,6 +1,12 @@
 import { useState } from "react";
 import { Badge, Button } from "@workspace/ui";
-import { DEFAULT_CHECKLIST, SECTION_LABELS, SEVERITY_LABELS, checklistRules } from "../../qa/checklist";
+import {
+  DEFAULT_CHECKLIST,
+  SECTION_COLORS,
+  SECTION_LABELS,
+  SEVERITY_LABELS,
+  checklistRules,
+} from "../../qa/checklist";
 import { checklistHtml, downloadChecklistDocx, printHtml } from "../../qa/export";
 import type { SectionId } from "../../qa/types";
 
@@ -56,8 +62,23 @@ export function ChecklistView() {
       {error && <p className="text-xs text-danger">{error}</p>}
 
       {SECTIONS.map((s) => (
-        <section key={s} className="rounded-control border border-surface-200">
-          <header className="border-b border-surface-200 bg-surface-50 px-3 py-2 text-sm font-semibold text-surface-900">
+        <section
+          key={s}
+          className="rounded-control border border-surface-200"
+          style={{ borderColor: `${SECTION_COLORS[s].hex}55` }}
+        >
+          <header
+            className="flex items-center gap-2 border-b px-3 py-2 text-sm font-semibold text-surface-900"
+            style={{
+              borderColor: `${SECTION_COLORS[s].hex}40`,
+              backgroundColor: SECTION_COLORS[s].soft,
+            }}
+          >
+            <span
+              className="inline-block size-2.5 shrink-0 rounded-full"
+              style={{ backgroundColor: SECTION_COLORS[s].hex }}
+              aria-hidden
+            />
             {SECTION_LABELS[s]}
           </header>
           <ul className="divide-y divide-surface-100">

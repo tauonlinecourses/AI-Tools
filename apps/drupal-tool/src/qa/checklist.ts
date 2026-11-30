@@ -373,6 +373,15 @@ export const SECTION_LABELS: Record<SectionId, string> = {
   spec: "התאמה למסמך",
 };
 
+/** Outline colour per section; used in the report headers and preview marks. */
+export const SECTION_COLORS: Record<SectionId, { hex: string; soft: string }> = {
+  text: { hex: "#6366f1", soft: "rgba(99, 102, 241, 0.14)" },
+  colors: { hex: "#db2777", soft: "rgba(219, 39, 119, 0.14)" },
+  links: { hex: "#2563eb", soft: "rgba(37, 99, 235, 0.14)" },
+  structure: { hex: "#0d9488", soft: "rgba(13, 148, 136, 0.14)" },
+  spec: { hex: "#d97706", soft: "rgba(217, 119, 6, 0.14)" },
+};
+
 export const SEVERITY_LABELS: Record<Severity, string> = {
   error: "שגיאה",
   warning: "אזהרה",

@@ -1,15 +1,54 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { HIGHLIGHT_CLASS } from "../../qa/sanitize";
+import {
+  HIGHLIGHT_CLASS,
+  HIGHLIGHT_FOCUS_CLASS,
+  HIGHLIGHT_SECTION_CLASSES,
+  highlightClassForSection,
+} from "../../qa/sanitize";
 import type { RenderedPage } from "../../qa/runQa";
+import type { SectionId } from "../../qa/types";
 
 /** Desktop width the page is laid out at, then scaled to fit the pane. */
 const PAGE_WIDTH = 1280;
 const RENDER_TIMEOUT_MS = 20_000;
 
+export type PreviewMark = { selector: string; section: SectionId };
+
 export type PagePreviewHandle = {
   render: (srcdoc: string) => Promise<RenderedPage>;
-  highlight: (selector: string) => boolean;
+  /** Mark every matching element with its section colour; clears previous marks first. */
+  highlightAll: (marks: PreviewMark[]) => number;
+  /** Scroll to one finding, keep other marks, and make this one the focused (stronger) mark. */
+  highlight: (mark: PreviewMark) => boolean;
 };
+
+function clearHighlights(doc: Document) {
+  doc.querySelectorAll(`.${HIGHLIGHT_CLASS}`).forEach((el) => {
+    el.classList.remove(HIGHLIGHT_CLASS, HIGHLIGHT_FOCUS_CLASS, ...HIGHLIGHT_SECTION_CLASSES);
+  });
+}
+
+function clearFocus(doc: Document) {
+  doc.querySelectorAll(`.${HIGHLIGHT_FOCUS_CLASS}`).forEach((el) => {
+    el.classList.remove(HIGHLIGHT_FOCUS_CLASS);
+  });
+}
+
+function applyMark(doc: Document, mark: PreviewMark, focused = false): Element | null {
+  let el: Element | null = null;
+  try {
+    el = doc.querySelector(mark.selector);
+  } catch {
+    el = null;
+  }
+  if (!el) return null;
+  el.classList.remove(HIGHLIGHT_CLASS, HIGHLIGHT_FOCUS_CLASS, ...HIGHLIGHT_SECTION_CLASSES);
+  for (const cls of highlightClassForSection(mark.section).split(/\s+/)) {
+    el.classList.add(cls);
+  }
+  if (focused) el.classList.add(HIGHLIGHT_FOCUS_CLASS);
+  return el;
+}
 
 /**
  * Sandboxed preview of the cleaned page copy. `allow-same-origin` without
@@ -77,18 +116,32 @@ export const PagePreviewFrame = forwardRef<PagePreviewHandle, { className?: stri
         setSrcdoc(`${next}\n<!-- qa run ${runId.current} -->`);
       });
     },
-    highlight(selector: string) {
+    highlightAll(marks: PreviewMark[]) {
+      const doc = frameRef.current?.contentDocument;
+      if (!doc) return 0;
+      clearHighlights(doc);
+      let n = 0;
+      const seen = new Set<Element>();
+      for (const mark of marks) {
+        let el: Element | null = null;
+        try {
+          el = doc.querySelector(mark.selector);
+        } catch {
+          el = null;
+        }
+        if (!el || seen.has(el)) continue;
+        seen.add(el);
+        applyMark(doc, mark);
+        n += 1;
+      }
+      return n;
+    },
+    highlight(mark: PreviewMark) {
       const doc = frameRef.current?.contentDocument;
       if (!doc) return false;
-      doc.querySelectorAll(`.${HIGHLIGHT_CLASS}`).forEach((el) => el.classList.remove(HIGHLIGHT_CLASS));
-      let el: Element | null = null;
-      try {
-        el = doc.querySelector(selector);
-      } catch {
-        el = null;
-      }
+      clearFocus(doc);
+      const el = applyMark(doc, mark, true);
       if (!el) return false;
-      el.classList.add(HIGHLIGHT_CLASS);
       el.scrollIntoView({ block: "center", behavior: "smooth" });
       return true;
     },

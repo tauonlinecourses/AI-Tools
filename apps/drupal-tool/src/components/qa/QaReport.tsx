@@ -1,9 +1,10 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Badge, Button } from "@workspace/ui";
-import { SECTION_LABELS, SEVERITY_LABELS, ruleById } from "../../qa/checklist";
+import { SECTION_COLORS, SECTION_LABELS, SEVERITY_LABELS, ruleById } from "../../qa/checklist";
 import { counts, downloadReportDocx, printHtml, reportHtml } from "../../qa/export";
 import { scoreOf } from "../../qa/runQa";
 import type { Finding, QaReport as Report, SectionId, Severity } from "../../qa/types";
+import type { PreviewMark } from "./PagePreviewFrame";
 
 const SECTIONS: SectionId[] = ["text", "colors", "links", "structure", "spec"];
 
@@ -18,9 +19,12 @@ type Filter = "all" | Severity;
 export function QaReport({
   report,
   onShow,
+  onHighlightAll,
 }: {
   report: Report;
-  onShow: (selector: string) => boolean;
+  onShow: (mark: PreviewMark) => boolean;
+  /** Mark every listed finding on the preview (default on; refreshes when dismissals change). */
+  onHighlightAll: (marks: PreviewMark[]) => void;
 }) {
   const [dismissed, setDismissed] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState<Filter>("all");
@@ -31,6 +35,13 @@ export function QaReport({
   const c = counts(active);
   const score = scoreOf(active);
   const visible = active.filter((f) => filter === "all" || f.severity === filter);
+
+  useEffect(() => {
+    const marks: PreviewMark[] = active
+      .filter((f): f is Finding & { selector: string } => Boolean(f.selector))
+      .map((f) => ({ selector: f.selector, section: f.section }));
+    onHighlightAll(marks);
+  }, [active, onHighlightAll]);
 
   const toggleDismiss = (id: string) =>
     setDismissed((prev) => {
@@ -60,12 +71,19 @@ export function QaReport({
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="truncate text-base font-semibold text-surface-900" title={report.pageTitle}>
-            {report.pageTitle || "עמוד ללא כותרת"}
+          <h3 className="text-base font-semibold">
+            <a
+              href={report.finalUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex max-w-full items-center gap-1.5 text-surface-900 underline-offset-2 hover:underline"
+              title={report.finalUrl}
+            >
+              {/* RTL: title first (right), icon last (left of title). */}
+              <span className="truncate">{report.pageTitle || "עמוד ללא כותרת"}</span>
+              <OpenInNewIcon className="h-4 w-4 shrink-0 text-surface-900" />
+            </a>
           </h3>
-          <a href={report.finalUrl} target="_blank" rel="noreferrer" className="break-all text-xs text-surface-500 underline" dir="ltr">
-            {report.finalUrl}
-          </a>
         </div>
         <div className="flex shrink-0 gap-2">
           <Button size="sm" variant="secondary" onClick={exportPdf}>
@@ -85,10 +103,11 @@ export function QaReport({
         <Stat label="הערות" value={c.info} tone="text-blue-700" onClick={() => setFilter(filter === "info" ? "all" : "info")} active={filter === "info"} />
         <Stat label="ייתכן" value={c.possible} tone="text-surface-500" />
       </div>
-      <p className="text-xs text-surface-500">
-        נבדקו {report.stats.blocks} פסקאות, {report.stats.links} קישורים ו-{report.stats.textNodes} קטעי טקסט לצבע.
-        {dismissed.size > 0 && ` ${dismissed.size} ממצאים סומנו כ"לא בעיה" ולא נספרים.`}
-      </p>
+      {dismissed.size > 0 && (
+        <p className="text-xs text-surface-500">
+          {dismissed.size} ממצאים סומנו כ&quot;לא בעיה&quot; ולא נספרים.
+        </p>
+      )}
 
       {report.notes.map((n) => (
         <div key={n} className="rounded-control border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
@@ -102,9 +121,26 @@ export function QaReport({
         const possible = list.filter((f) => f.lowConfidence);
         const total = active.filter((f) => f.section === s).length;
         return (
-          <section key={s} className="rounded-control border border-surface-200">
-            <header className="flex items-center justify-between border-b border-surface-200 bg-surface-50 px-3 py-2">
-              <h4 className="text-sm font-semibold text-surface-900">{SECTION_LABELS[s]}</h4>
+          <section
+            key={s}
+            className="rounded-control border border-surface-200"
+            style={{ borderColor: `${SECTION_COLORS[s].hex}55` }}
+          >
+            <header
+              className="flex items-center justify-between border-b px-3 py-2"
+              style={{
+                borderColor: `${SECTION_COLORS[s].hex}40`,
+                backgroundColor: SECTION_COLORS[s].soft,
+              }}
+            >
+              <h4 className="flex items-center gap-2 text-sm font-semibold text-surface-900">
+                <span
+                  className="inline-block size-2.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: SECTION_COLORS[s].hex }}
+                  aria-hidden
+                />
+                {SECTION_LABELS[s]}
+              </h4>
               <span className={`text-xs ${total === 0 ? "text-emerald-700" : "text-surface-500"}`}>
                 {total === 0 ? "תקין" : `${total} ממצאים`}
               </span>
@@ -186,15 +222,45 @@ function FindingRow({
   dismissed,
 }: {
   f: Finding;
-  onShow: (selector: string) => boolean;
+  onShow: (mark: PreviewMark) => boolean;
   onDismiss: () => void;
   dismissed?: boolean;
 }) {
   const [notFound, setNotFound] = useState(false);
   const rule = ruleById(f.ruleId);
+  const canShow = Boolean(f.selector);
+
+  const showOnPage = () => {
+    if (!f.selector) return;
+    setNotFound(!onShow({ selector: f.selector, section: f.section }));
+  };
+
   return (
-    <li className={`px-3 py-2.5 ${dismissed ? "opacity-60" : ""}`}>
+    <li
+      className={`px-3 py-2.5 transition-colors duration-fast ${dismissed ? "opacity-60" : ""} ${
+        canShow ? "cursor-pointer hover:bg-surface-50" : ""
+      }`}
+      onClick={canShow ? showOnPage : undefined}
+      onKeyDown={
+        canShow
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                showOnPage();
+              }
+            }
+          : undefined
+      }
+      role={canShow ? "button" : undefined}
+      tabIndex={canShow ? 0 : undefined}
+      title={canShow ? "הצג בעמוד" : undefined}
+    >
       <div className="flex items-start gap-2">
+        <span
+          className="mt-1.5 inline-block size-2 shrink-0 rounded-full"
+          style={{ backgroundColor: SECTION_COLORS[f.section].hex }}
+          aria-hidden
+        />
         <Badge size="sm" variant={f.lowConfidence ? "default" : SEVERITY_BADGE[f.severity]}>
           {f.lowConfidence ? "ייתכן" : SEVERITY_LABELS[f.severity]}
         </Badge>
@@ -213,23 +279,41 @@ function FindingRow({
           )}
           {f.detail && <p className="mt-1 text-xs text-surface-600">{f.detail}</p>}
           {rule && <p className="mt-1 text-2xs text-surface-400">כלל: {rule.title}</p>}
+          {notFound && <p className="mt-1 text-2xs text-surface-400">לא נמצא בתצוגה</p>}
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
-          {f.selector && (
-            <button
-              type="button"
-              className="text-xs text-surface-700 underline hover:text-black"
-              onClick={() => setNotFound(!onShow(f.selector!))}
-            >
-              הצג בעמוד
-            </button>
-          )}
-          {notFound && <span className="text-2xs text-surface-400">לא נמצא בתצוגה</span>}
-          <button type="button" className="text-xs text-surface-500 hover:text-black" onClick={onDismiss}>
+          <button
+            type="button"
+            className="text-xs text-surface-500 hover:text-black"
+            onClick={(e) => {
+              e.stopPropagation();
+              onDismiss();
+            }}
+          >
             {dismissed ? "החזרה" : "לא בעיה"}
           </button>
         </div>
       </div>
     </li>
+  );
+}
+
+/** Open-in-new-window: box with an arrow out (line + tip). */
+function OpenInNewIcon({ className = "h-4 w-4" }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+      <polyline points="15 3 21 3 21 9" />
+      <line x1="10" y1="14" x2="21" y2="3" />
+    </svg>
   );
 }

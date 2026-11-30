@@ -43,7 +43,7 @@ function HomePage() {
     >
       <div
         className="flex flex-col overflow-hidden rounded-control border border-surface-200 bg-white"
-        style={mode === "qa" ? { width: "94%", height: "92%" } : { width: "70%", height: "80%" }}
+        style={{ width: "94%", height: "92%" }}
       >
         <ModeToggle mode={mode} onChange={setMode} />
         <div className="min-h-0 flex-1 overflow-auto border-t border-surface-200 p-6">
