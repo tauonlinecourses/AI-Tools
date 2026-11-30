@@ -136,12 +136,7 @@ export const ToolInfoCard = forwardRef<
                 {formatDate(details.addedAt, locale)}
               </dd>
             </div>
-            <div>
-              <dt className="text-xs text-surface-500">{t.updatedOn}</dt>
-              <dd className="text-sm font-medium text-surface-900">
-                {formatDate(details.updatedAt, locale)}
-              </dd>
-            </div>
+            {/* Last updated hidden for now — data still lives in toolDetails.updatedAt */}
           </dl>
         )}
 
