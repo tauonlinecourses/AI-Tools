@@ -74,6 +74,8 @@ interface DocumentsSidebarProps {
   onAddFolder: (name: string) => void | Promise<void>;
   onRenameFolder: (id: string, name: string) => void;
   onDeleteFolder: (id: string) => void;
+  /** Opens the OneNote (Word export) import dialog. */
+  onImport: () => void;
 }
 
 export function DocumentsSidebar({
@@ -86,6 +88,7 @@ export function DocumentsSidebar({
   onAddFolder,
   onRenameFolder,
   onDeleteFolder,
+  onImport,
 }: DocumentsSidebarProps) {
   const [selectedSectionKey, setSelectedSectionKey] = useState<string | null>(
     null
@@ -444,6 +447,19 @@ export function DocumentsSidebar({
           </div>
         </div>
       )}
+
+      <footer className="shrink-0 border-t border-surface-200">
+        <button
+          type="button"
+          onClick={onImport}
+          className="flex w-full items-center justify-center gap-1.5 px-5 py-3 text-sm font-medium text-[#80397B] hover:bg-black/[0.03]"
+        >
+          <span className="text-base leading-none" aria-hidden>
+            ⤓
+          </span>
+          ייבוא מ-OneNote
+        </button>
+      </footer>
     </aside>
   );
 }

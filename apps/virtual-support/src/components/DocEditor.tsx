@@ -13,7 +13,7 @@ import {
   editorHtmlToBody,
   sanitizeDocHtml,
 } from "../lib/docHtml";
-import { uploadPastedImage } from "../lib/docImages";
+import { uploadDataImages, uploadPastedImage } from "../lib/docImages";
 import type { Document, Folder } from "../lib/types";
 
 interface DocEditorProps {
@@ -31,25 +31,6 @@ interface DocEditorProps {
   onCancel: () => void;
   /** Shown only when editing an existing document. */
   onDelete?: () => void;
-}
-
-function dataUrlToBlob(dataUrl: string): Blob | null {
-  const match = /^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i.exec(
-    dataUrl.trim()
-  );
-  if (!match) return null;
-  const mime = match[1]!.toLowerCase();
-  const b64 = match[2]!;
-  try {
-    const binary = atob(b64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i += 1) {
-      bytes[i] = binary.charCodeAt(i);
-    }
-    return new Blob([bytes], { type: mime });
-  } catch {
-    return null;
-  }
 }
 
 function extractImageBlob(data: DataTransfer | null): Blob | null {
@@ -78,28 +59,6 @@ function extractImageBlob(data: DataTransfer | null): Blob | null {
   }
 
   return null;
-}
-
-async function replaceDataImagesWithUploads(html: string): Promise<string> {
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(`<div>${html}</div>`, "text/html");
-  const root = doc.body.firstElementChild;
-  if (!root) return html;
-
-  const imgs = Array.from(root.querySelectorAll("img"));
-  for (const img of imgs) {
-    const src = img.getAttribute("src") ?? "";
-    if (!src.startsWith("data:image/")) continue;
-    const blob = dataUrlToBlob(src);
-    if (!blob) continue;
-    const result = await uploadPastedImage(blob);
-    if (result.ok && result.publicUrl) {
-      img.setAttribute("src", result.publicUrl);
-    } else {
-      img.remove();
-    }
-  }
-  return root.innerHTML;
 }
 
 export function DocEditor({
@@ -194,7 +153,7 @@ export function DocEditor({
         void (async () => {
           try {
             let cleaned = sanitizeDocHtml(html, { collapseWhitespace: true });
-            cleaned = await replaceDataImagesWithUploads(cleaned);
+            cleaned = (await uploadDataImages(cleaned)).html;
             if (!cleaned.trim() && plain.trim()) {
               cleaned = sanitizeDocHtml(
                 plain

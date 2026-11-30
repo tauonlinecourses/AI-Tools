@@ -28,7 +28,16 @@ Workspace height is locked to `calc(100vh - header)`; side panels share that hei
 - Topic ⋮ menu: שינוי שם (inline rename) and מחיקה (red trash icon; docs move to ללא תיקייה). Double-click a topic name also renames.
 - Load/create API failures show a red banner above the workspace (not only inside the document viewer).
 
-Out of scope for v1: nested folders, PDF/Word uploads, saved notebooks, durable chat history, source checkboxes / web research.
+Out of scope for v1: nested folders, PDF uploads / attaching files to pages, saved notebooks, durable chat history, source checkboxes / web research.
+
+### ייבוא מ-OneNote (Word import)
+
+Button **ייבוא מ-OneNote** at the bottom of מקורות opens `ImportDialog.tsx`. Users export a OneNote section from OneNote desktop (File → Export → Section → Word .docx; SharePoint notebooks: "Open in Desktop App" first) and drop one or more files in.
+
+- **Parsing** (`src/lib/onenoteImport.ts`, browser only): `mammoth` (lazy-loaded chunk) converts the .docx to HTML with images as data URIs. OneNote writes all pages back to back with no page breaks; each page starts with **title → date line → time line**. A date line (Hebrew or English, e.g. `יום ראשון 30 מרץ 2025`, `Sunday, October 18, 2026`) directly followed by a time line (`12:03`, `1:42 PM`) starts a page; the block before it is the title. Date + time become the page's `updatedAt` (local time zone of the browser).
+- **Preview:** per file, choose topic (new topic named after the file by default, or an existing topic with the same name / any topic). Pages whose title already exists in the chosen topic start unchecked (no duplicates).
+- **Import** (one page at a time): `sanitizeDocHtml` → `uploadDataImages` (shared with paste, `docImages.ts`) → `createDocument { …, updatedAt }` → `indexDocument`. Only adds pages; never edits or deletes. Summary lists failures, pages whose indexing failed (re-save them), dropped images and pages with flattened tables (no table support in page bodies). Attachments embedded in OneNote pages are not imported.
+- `createDocument` accepts optional `updatedAt` (ISO, past dates only). `reindexDocument` only writes `documents.content_hash` when it changed, so indexing does not move a page's "last edited" date (the `updated_at` trigger fires on any update).
 
 ## Architecture
 

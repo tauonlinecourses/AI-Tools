@@ -40,6 +40,15 @@ function str(v: unknown): string {
   return typeof v === "string" ? v : "";
 }
 
+/** A valid past ISO date (year 2000+), or null. Future dates are ignored. */
+function importedUpdatedAt(v: unknown): string | null {
+  if (typeof v !== "string" || !v) return null;
+  const ms = Date.parse(v);
+  if (Number.isNaN(ms)) return null;
+  if (ms < Date.UTC(2000, 0, 1) || ms > Date.now() + 60_000) return null;
+  return new Date(ms).toISOString();
+}
+
 function strOrNull(v: unknown): string | null {
   if (v === null || v === undefined) return null;
   return typeof v === "string" ? v : null;
@@ -164,6 +173,8 @@ export async function runDataAction(
         .maybeSingle();
       const position = (maxRow?.position ?? -1) + 1;
       const content_hash = documentContentHash(title, body);
+      // Optional "last edited" from an import (e.g. the OneNote page date).
+      const updatedAt = importedUpdatedAt(p.updatedAt);
 
       const { data, error } = await client
         .from("documents")
@@ -173,6 +184,7 @@ export async function runDataAction(
           folder_id: folderId,
           position,
           content_hash,
+          ...(updatedAt ? { updated_at: updatedAt } : {}),
         })
         .select("*")
         .single();

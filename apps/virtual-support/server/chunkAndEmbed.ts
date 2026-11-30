@@ -81,11 +81,14 @@ export async function reindexDocument(
   const { error: insertErr } = await client.from("doc_chunks").insert(rows);
   if (insertErr) throw new Error(insertErr.message);
 
-  // Persist document content_hash for UI / future checks.
+  // Persist document content_hash for UI / future checks. Only when it
+  // changed: any update fires the updated_at trigger, and indexing must not
+  // move a page's "last edited" date (e.g. one kept from a OneNote import).
   const { error: updateErr } = await client
     .from("documents")
     .update({ content_hash: hash })
-    .eq("id", documentId);
+    .eq("id", documentId)
+    .or(`content_hash.is.null,content_hash.neq.${hash}`);
   if (updateErr) throw new Error(updateErr.message);
 
   return { chunkCount: rows.length, skipped: false };

@@ -11,6 +11,7 @@ import { useIsAdmin } from "./lib/metricsClient";
 import { DocEditor } from "./components/DocEditor";
 import { DocView } from "./components/DocView";
 import { DocumentsSidebar } from "./components/DocumentsSidebar";
+import { ImportDialog } from "./components/ImportDialog";
 import { isDataConfigured } from "./lib/config";
 import {
   createDocument,
@@ -42,6 +43,7 @@ export default function App() {
   const [viewerOpen, setViewerOpen] = useState(false);
   const [editMode, setEditMode] = useState<EditMode>(null);
   const [newFolderId, setNewFolderId] = useState<string | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -398,6 +400,7 @@ export default function App() {
                 onAddFolder={handleAddFolder}
                 onRenameFolder={(id, name) => void handleRenameFolder(id, name)}
                 onDeleteFolder={(id) => void handleDeleteFolder(id)}
+                onImport={() => setImportOpen(true)}
               />
 
               {/* flex-1 (not fixed 50%) so 25%+25%+gaps do not clip the outer left margin */}
@@ -458,6 +461,14 @@ export default function App() {
           </div>
         )}
       </div>
+      {importOpen ? (
+        <ImportDialog
+          folders={folders}
+          documents={documents}
+          onClose={() => setImportOpen(false)}
+          onImported={refresh}
+        />
+      ) : null}
     </PageLayout>
   );
 }
