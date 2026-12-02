@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Spinner } from "@workspace/ui";
 import { askQuestion, rateAnswer } from "../lib/dataClient";
 import { splitCitations } from "../lib/citations";
+import { displayUrl, splitLinks } from "../lib/links";
 import type { AskSource, ChatTurn, Vote } from "../lib/types";
 
 interface AskPageProps {
@@ -35,6 +36,30 @@ function CitationChip({
   );
 }
 
+/** Plain answer text with web addresses rendered as links (new tab). */
+function TextWithLinks({ text }: { text: string }) {
+  return (
+    <>
+      {splitLinks(text).map((seg, i) =>
+        seg.type === "text" ? (
+          <span key={i}>{seg.text}</span>
+        ) : (
+          <a
+            key={i}
+            href={seg.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            dir={seg.label ? "auto" : "ltr"}
+            className="text-blue-700 underline [overflow-wrap:anywhere] [unicode-bidi:isolate] hover:text-blue-800"
+          >
+            {seg.label ?? displayUrl(seg.url)}
+          </a>
+        )
+      )}
+    </>
+  );
+}
+
 function AnswerText({
   turn,
   onOpenSource,
@@ -45,10 +70,10 @@ function AnswerText({
   const sources = turn.sources ?? [];
   const segments = splitCitations(turn.content, sources.length);
   return (
-    <p className="whitespace-pre-wrap text-[1.05rem] leading-7 text-surface-900">
+    <p className="whitespace-pre-wrap text-[1.15rem] leading-8 text-surface-900">
       {segments.map((seg, i) =>
         seg.type === "text" ? (
-          <span key={i}>{seg.text}</span>
+          <TextWithLinks key={i} text={seg.text} />
         ) : (
           <CitationChip
             key={i}
@@ -298,7 +323,7 @@ export function AskPage({ onOpenDocument }: AskPageProps) {
           {turns.map((turn, i) => (
             <div key={i} className="flex flex-col gap-2">
               {turn.role === "user" ? (
-                <div className="max-w-[min(100%,36rem)] self-start rounded-[2rem] bg-[#e8eaed] px-5 py-3.5 text-sm leading-relaxed text-surface-900">
+                <div className="max-w-[min(100%,36rem)] self-start rounded-[2rem] bg-[#e8eaed] px-5 py-3.5 text-base leading-relaxed text-surface-900">
                   <p className="whitespace-pre-wrap">{turn.content}</p>
                 </div>
               ) : (
@@ -355,12 +380,12 @@ export function AskPage({ onOpenDocument }: AskPageProps) {
         </div>
       </div>
 
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#f8f9fa] via-[#f8f9fa] to-transparent px-4 pb-3 pt-10 sm:px-8">
-        <div className="pointer-events-auto mx-auto max-w-3xl">
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#f8f9fa] via-[#f8f9fa]/95 to-transparent px-4 pb-3 pt-10 sm:px-8">
+        <div className="pointer-events-auto mx-auto max-w-3xl px-1">
           {error ? (
             <p className="mb-2 text-center text-xs text-danger">{error}</p>
           ) : null}
-          <div className="flex items-end gap-2 rounded-full border border-surface-200 bg-white px-3 py-2 shadow-md shadow-black/5 ring-1 ring-black/[0.03]">
+          <div className="flex items-center gap-2 rounded-full border border-surface-200/80 bg-white px-3 py-1.5 shadow-[0_6px_20px_rgba(0,0,0,0.10),0_2px_6px_rgba(0,0,0,0.05)]">
             <textarea
               dir="rtl"
               rows={1}
@@ -372,9 +397,9 @@ export function AskPage({ onOpenDocument }: AskPageProps) {
                   void handleAsk();
                 }
               }}
-              placeholder="שאלו שאלה או בקשו משהו…"
+              placeholder="שאלו שאלה או חפשו מונח מתוך מאגר הידע"
               disabled={busy}
-              className="max-h-28 min-h-[2.25rem] flex-1 resize-none bg-transparent px-2 py-1.5 text-sm text-surface-900 outline-none placeholder:text-surface-400 disabled:opacity-60"
+              className="max-h-28 min-h-9 flex-1 resize-none bg-transparent px-2 py-2 text-sm leading-5 text-surface-900 outline-none placeholder:text-surface-400 disabled:opacity-60"
             />
             <button
               type="button"

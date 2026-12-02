@@ -9,13 +9,16 @@
     "type-check": "tsc --noEmit",
     "test": "vitest run",
     "smoke": "vitest run --config vitest.smoke.config.ts scripts/ask-smoke.smoke.ts",
-    "eval": "vitest run --config vitest.smoke.config.ts scripts/ask-eval.smoke.ts"
+    "eval": "vitest run --config vitest.smoke.config.ts scripts/ask-eval.smoke.ts",
+    "reindex": "vitest run --config vitest.smoke.config.ts scripts/reindex-all.smoke.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.112.2",
     "@workspace/ai-client": "workspace:*",
     "@workspace/auth": "workspace:*",
     "@workspace/ui": "workspace:*",
+    "html-to-docx": "^2.0.0",
+    "jszip": "^3.10.1",
     "mammoth": "^1.13.0",
     "openai": "^6.48.0",
     "react": "^18.2.0",

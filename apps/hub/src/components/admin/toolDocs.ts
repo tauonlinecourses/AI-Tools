@@ -203,7 +203,7 @@ export const TOOL_DOCS: ToolDoc[] = [
   },
   {
     id: "virtual-support",
-    nameHe: "מדריכים - Virtual TAU",
+    nameHe: "מאגר ידע - Virtual TAU",
     purpose:
       "מאגר ידע לצוות התמיכה עם שאלות ותשובות מבוססות מקורות וציטוטים.",
     workflow: [

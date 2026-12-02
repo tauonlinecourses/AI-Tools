@@ -10,8 +10,15 @@ export type EvalCase = {
   id: string;
   question: string;
   expected_outcome: "answer" | "refuse";
+  /** Any one of these pages counts as found/cited. */
   expected_document_ids: string[];
   note: string | null;
+  /** Kind of case, for the per-category summary (e.g. "exact-term"). */
+  category?: string;
+  /** Earlier chat turns, for follow-up questions. */
+  history?: Array<{ role: "user" | "assistant"; content: string }>;
+  /** Text the answer must contain (e.g. a link from the page), all of them. */
+  expected_answer_contains?: string[];
 };
 
 export type EvalObservation = {
@@ -20,6 +27,8 @@ export type EvalObservation = {
   sentDocumentIds: string[];
   /** Document ids cited in the answer (empty unless cited). */
   citedDocumentIds: string[];
+  /** The answer the user saw. */
+  answer?: string;
 };
 
 export type CaseScore = {
@@ -29,26 +38,33 @@ export type CaseScore = {
   outcome: boolean;
   /** An expected page was cited in the answer. */
   citation: boolean | null;
+  /** The answer contains every expected_answer_contains text (absent if none). */
+  content?: boolean;
   passed: boolean;
 };
 
 export function scoreCase(c: EvalCase, obs: EvalObservation): CaseScore {
+  // "uncited" answers reach the user as the not-covered sentence, so they
+  // count as a refusal here.
   if (c.expected_outcome === "refuse") {
-    const outcome = obs.outcome === "refused" || obs.outcome === "no_match";
+    const outcome = obs.outcome !== "answered";
     return { search: null, outcome, citation: null, passed: outcome };
   }
 
   const expected = new Set(c.expected_document_ids);
   const hasExpected = expected.size > 0;
-  const outcome = obs.outcome === "answered" || obs.outcome === "uncited";
+  const outcome = obs.outcome === "answered";
   const search = hasExpected
     ? obs.sentDocumentIds.some((id) => expected.has(id))
     : null;
   const citation = hasExpected
     ? obs.citedDocumentIds.some((id) => expected.has(id))
     : null;
-  const passed = outcome && search !== false && citation !== false;
-  return { search, outcome, citation, passed };
+  const content = c.expected_answer_contains?.length
+    ? c.expected_answer_contains.every((t) => (obs.answer ?? "").includes(t))
+    : undefined;
+  const passed = outcome && search !== false && citation !== false && content !== false;
+  return { search, outcome, citation, content, passed };
 }
 
 export type CheckTally = { passed: number; total: number };
@@ -80,4 +96,19 @@ export function summarize(scores: CaseScore[]): EvalSummary {
 
 export function formatTally(t: CheckTally): string {
   return t.total === 0 ? "n/a" : `${t.passed}/${t.total}`;
+}
+
+/** Cases passed per category, in first-seen order. Missing category → "other". */
+export function summarizeByCategory(
+  rows: Array<{ category?: string; passed: boolean }>
+): Array<{ category: string; passed: number; total: number }> {
+  const byCategory = new Map<string, { passed: number; total: number }>();
+  for (const row of rows) {
+    const key = row.category || "other";
+    const tally = byCategory.get(key) ?? { passed: 0, total: 0 };
+    tally.total += 1;
+    if (row.passed) tally.passed += 1;
+    byCategory.set(key, tally);
+  }
+  return [...byCategory].map(([category, t]) => ({ category, ...t }));
 }

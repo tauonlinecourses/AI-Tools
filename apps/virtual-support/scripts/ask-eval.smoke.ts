@@ -3,15 +3,18 @@
  *
  *   pnpm --filter virtual-support eval
  *
- * Runs every active case through the real pipeline (dev Supabase + OpenAI,
- * no ask_log rows written) and checks:
+ * Cases come from two places: the curated set in scripts/eval-cases.json
+ * (with categories and follow-up history) and the active rows of
+ * ask_eval_cases (category "logged"). Runs every case through the real
+ * pipeline (dev Supabase + OpenAI, no ask_log rows written) and checks:
  *   search   — an expected page was among the pages sent to the model
  *   outcome  — answered vs refused as expected
  *   citation — an expected page was cited
- * Prints one line per case, a summary, and failure details; writes a JSON
+ * Prints one line per case, a summary (also per category), and failure
+ * details; writes a JSON
  * report to eval-results/ (git-ignored) for before/after comparison.
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createVsServiceClient } from "../server/vsSupabase";
@@ -20,6 +23,7 @@ import {
   formatTally,
   scoreCase,
   summarize,
+  summarizeByCategory,
   type CaseScore,
   type EvalCase,
 } from "../server/evalScoring";
@@ -35,8 +39,14 @@ describe("ask eval", () => {
       .eq("active", true)
       .order("created_at", { ascending: true });
     if (error) throw new Error(error.message);
-    const cases = (data ?? []) as EvalCase[];
-    expect(cases.length, "no active rows in ask_eval_cases").toBeGreaterThan(0);
+    const file = JSON.parse(
+      readFileSync(join(__dirname, "eval-cases.json"), "utf8")
+    ) as { cases: Array<Omit<EvalCase, "note"> & { note?: string }> };
+    const cases: EvalCase[] = [
+      ...file.cases.map((c) => ({ ...c, note: c.note ?? null })),
+      ...((data ?? []) as EvalCase[]).map((c) => ({ ...c, category: "logged" })),
+    ];
+    expect(cases.length, "no eval cases").toBeGreaterThan(0);
 
     const { data: docs } = await client.from("documents").select("id, title");
     const titleById = new Map((docs ?? []).map((d) => [d.id as string, d.title as string]));
@@ -52,25 +62,28 @@ describe("ask eval", () => {
     }> = [];
 
     console.log(`\nPipeline ${PIPELINE_VERSION} — ${cases.length} cases`);
-    console.log("search outcome citation | result   | question");
+    console.log("search outcome citation | result   | category       | question");
     for (const c of cases) {
-      const d = await askDetailed({ question: c.question });
+      const d = await askDetailed({ question: c.question, history: c.history });
       const cited = d.result.cited ? d.result.sources.map((s) => s.documentId) : [];
       const score = scoreCase(c, {
         outcome: d.outcome,
         sentDocumentIds: d.pagesSent.map((p) => p.documentId),
         citedDocumentIds: cited,
+        answer: d.result.answer,
       });
       rows.push({
         case: c,
         score,
         outcome: d.outcome,
-        answer: d.result.answer,
+        // For uncited cases, show what the model wrote (the user saw the
+        // not-covered sentence).
+        answer: d.modelAnswer ?? d.result.answer,
         pagesSent: d.pagesSent.map((p) => ({ title: p.title, similarity: p.similarity })),
         cited: cited.map(title),
       });
       console.log(
-        `  ${mark(score.search)}      ${mark(score.outcome)}       ${mark(score.citation)}    | ${d.outcome.padEnd(8)} | ${c.question}`
+        `  ${mark(score.search)}      ${mark(score.outcome)}       ${mark(score.citation)}    | ${d.outcome.padEnd(8)} | ${(c.category ?? "").padEnd(14)} | ${c.question}`
       );
     }
 
@@ -79,9 +92,16 @@ describe("ask eval", () => {
       `\nSUMMARY  passed ${summary.passed}/${summary.cases} · search ${formatTally(summary.search)} · outcome ${formatTally(summary.outcome)} · citation ${formatTally(summary.citation)}`
     );
 
+    const byCategory = summarizeByCategory(
+      rows.map((r) => ({ category: r.case.category, passed: r.score.passed }))
+    );
+    console.log(
+      `BY CATEGORY  ${byCategory.map((c) => `${c.category} ${c.passed}/${c.total}`).join(" · ")}`
+    );
+
     const failures = rows.filter((r) => !r.score.passed);
     for (const f of failures) {
-      console.log(`\n✗ ${f.case.question}`);
+      console.log(`\n✗ [${f.case.category ?? "other"}] ${f.case.question}`);
       console.log(
         `  expected: ${f.case.expected_outcome}${
           f.case.expected_document_ids.length
@@ -96,17 +116,24 @@ describe("ask eval", () => {
         }`
       );
       console.log(`  cited: ${f.cited.join(" | ") || "none"}`);
+      if (f.score.content === false) {
+        console.log(`  answer is missing: ${f.case.expected_answer_contains!.join(" | ")}`);
+      }
       console.log(`  answer: ${f.answer.replace(/\s+/g, " ").slice(0, 200)}`);
     }
 
     const dir = join(__dirname, "..", "eval-results");
     mkdirSync(dir, { recursive: true });
-    const file = join(dir, `${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
+    const reportFile = join(dir, `${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
     writeFileSync(
-      file,
-      JSON.stringify({ pipelineVersion: PIPELINE_VERSION, ranAt: new Date().toISOString(), summary, rows }, null, 2),
+      reportFile,
+      JSON.stringify(
+        { pipelineVersion: PIPELINE_VERSION, ranAt: new Date().toISOString(), summary, byCategory, rows },
+        null,
+        2
+      ),
       "utf8"
     );
-    console.log(`\nReport: ${file}`);
+    console.log(`\nReport: ${reportFile}`);
   });
 });

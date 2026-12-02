@@ -1,6 +1,6 @@
 # Virtual Support
 
-Hebrew hub/tool display name: **מדריכים - Virtual TAU**. English remains "Virtual Support".
+Hebrew hub/tool display name: **מאגר ידע - Virtual TAU**. English remains "Virtual Support".
 
 Hebrew staff knowledge base for an organization technical-support department, plus grounded Ask (RAG) over those documents.
 
@@ -10,20 +10,22 @@ Single screen with three columns (RTL):
 
 | Column | Width | Purpose |
 |--------|-------|---------|
-| **מקורות (right)** | ~26% | Floating rounded white panel (`bg-white`), RTL. Header **Virtual TAU מסמכים**, then OneNote-style split: **נושאים** (folders, right, colored tabs) + **עמודים** (documents in the selected topic, left). |
-| **צ׳אט (middle)** | `flex-1` (~50% with both side panels) | Page-grey Ask canvas (`#f8f9fa`, NotebookLM-style messages): user turns in a `#e8eaed` pill (`rounded-[2rem]`, `text-sm`, `px-5 py-3.5`); assistant answers flush on the canvas with larger type (`~1.05rem`), no card/blob. Inline numbered citation chips + source chips under the answer. Footer under the composer notes that Q&A is retained for quality improvement, plus an AI-may-err / verify-against-source disclaimer. |
-| **מסמך (left)** | ~25%, hidden until open | Floating rounded panel matching sources height. Viewer / editor from sidebar or chat citations. Delete lives on the edit form (not the read-only viewer). |
+| **מקורות (right)** | ~26% | Floating rounded white panel (`bg-white`), RTL. Header **מאגר ידע - Virtual TAU**, then OneNote-style split: **נושאים** (folders, right, colored tabs) + **עמודים** (documents in the selected topic, left). |
+| **צ׳אט (middle)** | `flex-1` (~50% with both side panels) | Page-grey Ask canvas (`#f8f9fa`, NotebookLM-style messages): user turns in a `#e8eaed` pill (`rounded-[2rem]`, `text-base`, `px-5 py-3.5`); assistant answers flush on the canvas with larger type (`~1.15rem`), no card/blob. Inline numbered citation chips + source chips under the answer. Footer under the composer notes that Q&A is retained for quality improvement, plus an AI-may-err / verify-against-source disclaimer. |
+| **מסמך (left)** | ~25%, hidden until open | Floating rounded panel matching sources height. Viewer / editor from sidebar or chat citations. Delete lives on the edit form (not the read-only viewer). Expand (הרחבה) in the panel header grows it over the chat; מקורות stays ~26% and the document takes the rest. Collapse (כיווץ) restores the three-column layout. Chat stays mounted while hidden so history is kept. Closing the panel also clears expand. |
 
-Workspace height is locked to `calc(100vh - header)`; side panels share that height via the padded flex row (`px-5` / `md:px-6`, `py-3`, `gap-3`) so left/right read as floating cards inset from the screen edges.
+Workspace height is locked to `calc(100vh - 3rem)` (PageLayout header is `h-12`); side panels share that height via the padded flex row (`px-5` / `md:px-6`, `py-3`, `gap-3`) so left/right read as floating cards inset from the screen edges.
 
 **Rounding note:** shared `@workspace/config` sets Tailwind `rounded-*` (except `control` / `timeline` / `full`) to `0`. Side panels must use arbitrary radii (e.g. `rounded-[1.5rem]`), not `rounded-2xl` / `rounded-3xl`.
 
 ### מקורות interaction
 
+- Search bar under **מאגר ידע - Virtual TAU** filters pages by keywords in title and body (all tokens must match). Matching topics stay visible with filtered page lists/counts; topics with no hits are hidden. Clear with ×.
 - Click a topic → shows its pages in the pages column. Each topic row shows its page count.
 - Click a page → opens it in the left document viewer.
 - Opening a doc from chat citations selects its topic automatically.
 - While the editor is open (edit or new page), opening another page from מקורות, a citation, or `+ הוספת עמוד` asks to confirm discarding unsaved changes.
+- Page editor (`DocEditor`) has a formatting toolbar: bold / italic / underline, H1 / H2 / p, bullet & numbered lists, and link / unlink (plus paste from Word/Docs as before). The editor fills the left panel height; the import/save footer stays pinned at the bottom and only the body area scrolls.
 - `+ הוספת נושא` opens an inline name field (Enter to save); `+ הוספת עמוד` opens the editor for the active topic.
 - Topic ⋮ menu: שינוי שם (inline rename) and מחיקה (red trash icon; docs move to ללא תיקייה). Double-click a topic name also renames.
 - Load/create API failures show a red banner above the workspace (not only inside the document viewer).
@@ -32,12 +34,20 @@ Out of scope for v1: nested folders, PDF uploads / attaching files to pages, sav
 
 ### ייבוא מ-OneNote (Word import)
 
-Button **ייבוא מ-OneNote** at the bottom of מקורות opens `ImportDialog.tsx`. Users export a OneNote section from OneNote desktop (File → Export → Section → Word .docx; SharePoint notebooks: "Open in Desktop App" first) and drop one or more files in.
+Button **ייבוא מ-OneNote** at the bottom of מקורות (same footer row as **ייצוא**), and also on the new-page editor (`DocEditor` when `editMode === "new"`), opens `ImportDialog.tsx`. Users export a OneNote section from OneNote desktop (File → Export → Section → Word .docx; SharePoint notebooks: "Open in Desktop App" first) and drop one or more files in.
 
 - **Parsing** (`src/lib/onenoteImport.ts`, browser only): `mammoth` (lazy-loaded chunk) converts the .docx to HTML with images as data URIs. OneNote writes all pages back to back with no page breaks; each page starts with **title → date line → time line**. A date line (Hebrew or English, e.g. `יום ראשון 30 מרץ 2025`, `Sunday, October 18, 2026`) directly followed by a time line (`12:03`, `1:42 PM`) starts a page; the block before it is the title. Date + time become the page's `updatedAt` (local time zone of the browser).
 - **Preview:** per file, choose topic (new topic named after the file by default, or an existing topic with the same name / any topic). Pages whose title already exists in the chosen topic start unchecked (no duplicates).
 - **Import** (one page at a time): `sanitizeDocHtml` → `uploadDataImages` (shared with paste, `docImages.ts`) → `createDocument { …, updatedAt }` → `indexDocument`. Only adds pages; never edits or deletes. Summary lists failures, pages whose indexing failed (re-save them), dropped images and pages with flattened tables (no table support in page bodies). Attachments embedded in OneNote pages are not imported.
 - `createDocument` accepts optional `updatedAt` (ISO, past dates only). `reindexDocument` only writes `documents.content_hash` when it changed, so indexing does not move a page's "last edited" date (the `updated_at` trigger fires on any update).
+
+### ייצוא ל-Word
+
+Button **ייצוא** next to **ייבוא מ-OneNote** at the bottom of מקורות opens `ExportDialog.tsx`. Users pick which pages to include (grouped by topic, with select-all / clear; none selected by default) and a format (only **Word (.docx)** for now).
+
+- **Client-only** (`src/lib/onenoteExport.ts`): uses already-loaded `documents[].body` — no BFF action. Lazy-loads `html-to-docx` to build one `.docx` Blob and downloads `Virtual-TAU-export-YYYY-MM-DD.docx`.
+- **OneNote-compatible shape:** one file with all selected pages concatenated (no page breaks). Each page is **title → Hebrew date line → time line → body**, using `updatedAt`, so the existing ייבוא parser can split them again. Pages are ordered by topic position then page position (unfiled last).
+- Remote images in bodies are fetched and inlined as data URIs when possible; failures are reported in the dialog but do not abort the download.
 
 ## Architecture
 

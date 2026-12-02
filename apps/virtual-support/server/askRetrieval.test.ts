@@ -55,6 +55,38 @@ describe("extractKeywordTerms", () => {
   it("returns empty text for a stopword-only question", () => {
     expect(extractKeywordTerms("איך מה?").text).toBe("");
   });
+
+  it("handles empty and whitespace-only questions", () => {
+    expect(extractKeywordTerms("")).toEqual({ text: "", groups: [] });
+    expect(extractKeywordTerms("   \n ")).toEqual({ text: "", groups: [] });
+  });
+
+  it("lowercases and dedupes the same word in different cases", () => {
+    const q = extractKeywordTerms("VPN vpn Vpn");
+    expect(q.text).toBe("vpn");
+    expect(q.groups).toHaveLength(1);
+  });
+
+  it("ignores punctuation and emoji around words", () => {
+    const originals = extractKeywordTerms("שגיאה!!! ERR_42 (Outlook) 😀").groups.map(
+      (g) => g.variants[0]
+    );
+    expect(originals).toEqual(["שגיאה", "err_42", "outlook"]);
+  });
+
+  it("drops English question words in an English question", () => {
+    expect(extractKeywordTerms("How do I reset my VPN password?").text).toBe(
+      "reset vpn password"
+    );
+  });
+
+  it("strips a double prefix (שה / וה) as well as a single one", () => {
+    expect(extractKeywordTerms("שהמשתמש").groups[0]!.variants).toEqual([
+      "שהמשתמש",
+      "המשתמש",
+      "משתמש",
+    ]);
+  });
 });
 
 describe("isStrongKeywordMatch", () => {
@@ -108,6 +140,40 @@ describe("rankPages", () => {
     expect(pages.map((p) => p.documentId)).toEqual(["kw"]);
   });
 
+  it("returns no pages when nothing passes the relevance bar", () => {
+    expect(
+      rankPages(
+        [
+          hit({ document_id: "a", similarity: 0.29, rrf_score: 0.05 }),
+          hit({ document_id: "b", similarity: 0.1, keyword_rank: 0, rrf_score: 0.04 }),
+        ],
+        groups,
+        0.3,
+        4
+      )
+    ).toEqual([]);
+    expect(rankPages([], groups, 0.3, 4)).toEqual([]);
+  });
+
+  it("does not count a chunk at exactly the threshold as relevant", () => {
+    expect(
+      rankPages([hit({ document_id: "a", similarity: 0.3, rrf_score: 0.05 })], groups, 0.3, 4)
+    ).toEqual([]);
+  });
+
+  it("breaks RRF ties by similarity", () => {
+    const pages = rankPages(
+      [
+        hit({ document_id: "low", similarity: 0.4, rrf_score: 0.02 }),
+        hit({ document_id: "high", similarity: 0.7, rrf_score: 0.02 }),
+      ],
+      groups,
+      0.3,
+      4
+    );
+    expect(pages.map((p) => p.documentId)).toEqual(["high", "low"]);
+  });
+
   it("caps the number of pages", () => {
     const hits = ["a", "b", "c", "d", "e"].map((id, i) =>
       hit({ document_id: id, similarity: 0.5, rrf_score: 1 - i * 0.1 })
@@ -145,6 +211,19 @@ describe("buildContext", () => {
       1000
     );
     expect(included.map((p) => p.documentId)).toEqual(["a"]);
+  });
+
+  it("returns an empty block when there are no pages or no budget", () => {
+    expect(buildContext([], 1000)).toEqual({ block: "", included: [] });
+    expect(buildContext([page("a", "טקסט")], 5).included).toEqual([]);
+  });
+
+  it("adds the folder name to the page header", () => {
+    const { block } = buildContext(
+      [{ documentId: "a", title: "VPN", folderName: "רשת", text: "טקסט" }],
+      1000
+    );
+    expect(block).toBe("[מסמך 1: VPN (רשת)]\nטקסט");
   });
 
   it("falls back to the title for an empty body", () => {
