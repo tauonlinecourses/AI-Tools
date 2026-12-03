@@ -207,7 +207,9 @@ export default defineConfig(({ mode }) => {
                 },
                 body: raw || "{}",
               });
-              const webRes = await chatHandler(webReq);
+              const webRes = await chatHandler(webReq, {
+                toolId: "virtual-support",
+              });
               res.statusCode = webRes.status;
               webRes.headers.forEach((value, key) => {
                 res.setHeader(key, value);

@@ -25,7 +25,6 @@
     "@tiptap/pm": "^3.34.0",
     "@tiptap/react": "^3.34.0",
     "@tiptap/starter-kit": "^3.34.0",
-    "@workspace/ai-client": "workspace:*",
     "@workspace/auth": "workspace:*",
     "@workspace/mbz-parser": "workspace:*",
     "@workspace/ui": "workspace:*",
@@ -37,6 +36,7 @@
   },
   "devDependencies": {
     "@types/dompurify": "^3.2.0",
+    "@types/node": "^24.12.2",
     "@types/react": "^18.2.0",
     "@types/react-dom": "^18.2.0",
     "@vercel/node": "^3.2.0",

@@ -145,10 +145,9 @@ export async function suggestInfoDocQuestions(input: {
 
   try {
     const raw = await aiChat({
+      task: "tau-support.suggest-questions",
       messages: [{ role: "user", content: userMessage }],
       systemPrompt: SYSTEM_PROMPT,
-      temperature: 0.4,
-      responseFormat: { type: "json_object" },
     });
 
     const questions = normalizeCommonQuestions(

@@ -85,7 +85,7 @@ import { same, vercelApiPlugin } from "../../packages/dev-api/src/index";
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   return {
-    // Serves api/*.ts (admin, register, auth-handoff, auth-exchange, chat, health) under vite dev.
+    // Serves api/*.ts (admin, register, auth-handoff, auth-exchange, health) under vite dev.
     plugins: [react(), vercelApiPlugin({ env, bridge: [...same("PLATFORM_SUPABASE_URL" /* … */)] })],
     resolve: {
       dedupe: ["react", "react-dom"],

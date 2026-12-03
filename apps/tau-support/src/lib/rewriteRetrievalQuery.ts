@@ -13,25 +13,13 @@ type ChatOptions = Parameters<
 
 /**
  * Browser: `/api/chat` via ai-client (Platform JWT).
- * Server (tau-data BFF): call the OpenAI handler directly — no bearer token
- * on the server, and auth already ran at the `/api/tau-data` gate.
+ * Server (tau-data BFF): run the chat in-process — no bearer token on the
+ * server, and auth already ran at the `/api/tau-data` gate.
  */
 async function aiChat(options: ChatOptions): Promise<string> {
   if (typeof window === "undefined") {
-    const { handler } = await import("@workspace/ai-client/server");
-    const webRes = await handler(
-      new Request("http://local/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(options),
-      })
-    );
-    if (!webRes.ok) {
-      const error = await webRes.text().catch(() => webRes.statusText);
-      throw new Error(`AI request failed (${webRes.status}): ${error}`);
-    }
-    const data = (await webRes.json()) as { content?: string };
-    return data.content ?? "";
+    const { runChat } = await import("@workspace/ai-client/server");
+    return (await runChat(options, { toolId: "tau-support" })).content;
   }
   const mod = await import("@workspace/ai-client/client");
   return mod.aiChat(options);
@@ -98,8 +86,8 @@ export async function rewriteQuestionForRetrieval(
           content: ["הודעת הסטודנט:", clipped].join("\n"),
         },
       ],
+      task: "tau-support.rewrite-query",
       systemPrompt: SYSTEM_PROMPT,
-      temperature: 0.1,
     });
     return sanitizeRewrittenQuery(raw ?? "");
   } catch {

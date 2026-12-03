@@ -139,7 +139,6 @@ export const TOOL_DOCS: ToolDoc[] = [
     ],
     structure: `apps/course-builder/
 ├── agents/          ← מפרט ורשימת משימות (course-builder-mvp-spec.md)
-├── api/chat.ts
 ├── supabase/        ← schema.sql + migrations
 └── src/
     ├── pages/CoursesPage.tsx

@@ -71,9 +71,6 @@ importers:
       '@tiptap/starter-kit':
         specifier: ^3.34.0
         version: 3.34.0
-      '@workspace/ai-client':
-        specifier: workspace:*
-        version: link:../../packages/ai-client
       '@workspace/auth':
         specifier: workspace:*
         version: link:../../packages/auth
@@ -102,6 +99,9 @@ importers:
       '@types/dompurify':
         specifier: ^3.2.0
         version: 3.2.0
+      '@types/node':
+        specifier: ^24.12.2
+        version: 24.13.3
       '@types/react':
         specifier: ^18.2.0
         version: 18.3.31
@@ -187,9 +187,6 @@ importers:
       '@supabase/supabase-js':
         specifier: ^2.49.1
         version: 2.112.2
-      '@workspace/ai-client':
-        specifier: workspace:*
-        version: link:../../packages/ai-client
       '@workspace/auth':
         specifier: workspace:*
         version: link:../../packages/auth
@@ -257,9 +254,6 @@ importers:
 
   apps/mbz-explorer:
     dependencies:
-      '@workspace/ai-client':
-        specifier: workspace:*
-        version: link:../../packages/ai-client
       '@workspace/auth':
         specifier: workspace:*
         version: link:../../packages/auth
