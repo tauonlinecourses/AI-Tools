@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { PageLayout } from "@workspace/ui";
 import { ComponentBankPanel } from "./components/ComponentBankPanel";
+import { ImageGeneratorPanel } from "./components/imageGen/ImageGeneratorPanel";
 import { QaPanel } from "./components/qa/QaPanel";
 import { drupalHomePath } from "./paths";
 
@@ -96,17 +97,6 @@ function ModeToggle({
           </button>
         );
       })}
-    </div>
-  );
-}
-
-function ImageGeneratorPanel() {
-  return (
-    <div>
-      <h2 className="mb-2 text-lg font-semibold text-surface-900">מחולל תמונות</h2>
-      <p className="text-sm leading-relaxed text-surface-600">
-        כאן יופיע מחולל תמונות להתאמה לעיצובי האתר בדרופל. הפיצ׳ר עדיין בפיתוח.
-      </p>
     </div>
   );
 }

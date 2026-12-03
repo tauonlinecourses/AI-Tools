@@ -7,7 +7,7 @@ Catalog status: `beta` (openable on this branch; publish by merging). Hub-hosted
 ## Planned product
 
 1. **Component bank** — reusable Drupal-ready HTML/CSS snippets with one-click copy to clipboard.
-2. **Image generator** — generate images aligned to Drupal site design tokens / layouts (AI wiring later).
+2. **Image generator** — upload an image, mask it with a site style from the PowerPoint image styles deck, download a PNG (see [`image-generator.md`](./image-generator.md)).
 3. **Page QA** — QA report for a live page on innovative-learning.tau.ac.il (see [`qa-plan.md`](./qa-plan.md)).
 
 ## Current UI
@@ -35,7 +35,13 @@ Catalog status: `beta` (openable on this branch; publish by merging). Hub-hosted
 - Server: hub route `apps/hub/api/drupal-qa.ts` (`drupal-tool` access). AI tasks: `drupal-tool.proofread`, `drupal-tool.link-match`, `drupal-tool.spec-compare`.
 - Full design and limits: [`qa-plan.md`](./qa-plan.md).
 
-Image generator remains a placeholder. No separate Vercel project.
+### מחולל תמונות (implemented)
+
+- Styles: עיגול, שלושה עיגולים, עיגול עם מסגרת מצטיינים. Masks and the laurel overlay are extracted from the PowerPoint deck by `scripts/extract_image_styles.py` into `src/imageGen/generated/`.
+- One image at a time: upload or drag-and-drop, drag/zoom/rotate inside the mask, download a transparent PNG or a JPEG on #F7F7F7. Browser only, no server or AI.
+- Full design, files and how to add a style: [`image-generator.md`](./image-generator.md).
+
+No separate Vercel project.
 
 ## IDs
 
