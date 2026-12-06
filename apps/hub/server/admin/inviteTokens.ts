@@ -86,7 +86,7 @@ export async function peekInviteToken(token: string): Promise<{ email: string }>
 
 /**
  * Set the invitee's password via service_role (no client Auth session required).
- * Clears the durable token afterward.
+ * Consumes this exact invite token afterward so the link cannot be reused.
  */
 export async function setPasswordWithInviteToken(input: {
   token: string;
@@ -97,27 +97,52 @@ export async function setPasswordWithInviteToken(input: {
     throw new AuthError("Password must be at least 6 characters", 400);
   }
 
-  const { userId, email } = await loadPendingInviteProfile(input.token);
+  const token = input.token.trim();
+  const { userId, email } = await loadPendingInviteProfile(token);
   const admin = serviceClient();
   const { error } = await admin.auth.admin.updateUserById(userId, { password });
   if (error) {
     throw new AuthError(error.message || "Could not set password", 400);
   }
-  await markInvitePasswordSet(userId);
+
+  // Consume only this token while it is still pending. If 0 rows, the link was
+  // already used (or raced) — treat as spent even though Auth password exists.
+  const { data: cleared, error: clearErr } = await admin
+    .from("profiles")
+    .update({
+      invite_token: null,
+      password_set_at: new Date().toISOString(),
+    })
+    .eq("id", userId)
+    .eq("invite_token", token)
+    .is("password_set_at", null)
+    .select("id");
+  if (clearErr) throw clearErr;
+  if (!cleared?.length) {
+    throw new AuthError(
+      "This invite link is no longer valid. Ask your admin for a new one.",
+      410
+    );
+  }
+
   return { email };
 }
 
 /** Clear the durable token after the invited user successfully sets a password. */
 export async function markInvitePasswordSet(userId: string): Promise<void> {
   const admin = serviceClient();
-  const { error } = await admin
+  const { data, error } = await admin
     .from("profiles")
     .update({
       invite_token: null,
       password_set_at: new Date().toISOString(),
     })
-    .eq("id", userId);
+    .eq("id", userId)
+    .select("id");
   if (error) throw error;
+  if (!data?.length) {
+    throw new AuthError("Could not finalize invite password", 500);
+  }
 }
 
 /**

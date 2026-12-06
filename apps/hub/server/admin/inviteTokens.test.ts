@@ -30,6 +30,11 @@ function fakeTable() {
       filters.push((r) => r[column] === value);
       return query;
     },
+    is: (column: string, value: null) => {
+      filters.push((r) => r[column] == null);
+      void value;
+      return query;
+    },
     update: (next: Row) => {
       op = "update";
       patch = next;
@@ -129,10 +134,33 @@ describe("setPasswordWithInviteToken", () => {
       password_set_at: null,
     });
     await expect(
-      setPasswordWithInviteToken({ token: "a".repeat(32), password: "secret1" })
+      setPasswordWithInviteToken({
+        token: "a".repeat(32),
+        password: "secret1",
+      })
     ).resolves.toEqual({ email: "a@example.test" });
     expect(db.profiles[0].invite_token).toBeNull();
     expect(db.profiles[0].password_set_at).toBeTruthy();
+  });
+
+  it("rejects a second use of the same token", async () => {
+    db.users.push({ id: "u1", email: "a@example.test" });
+    db.profiles.push({
+      id: "u1",
+      status: "approved",
+      invite_token: "a".repeat(32),
+      password_set_at: null,
+    });
+    await setPasswordWithInviteToken({
+      token: "a".repeat(32),
+      password: "secret1",
+    });
+    await expect(
+      setPasswordWithInviteToken({
+        token: "a".repeat(32),
+        password: "secret2",
+      })
+    ).rejects.toMatchObject({ statusCode: 410 });
   });
 });
 

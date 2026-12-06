@@ -66,7 +66,7 @@ export function SetPasswordPage({ locale }: { locale: Locale }) {
           noSession:
             "פתח את הקישור מהמייל (או מהקישור שהמנהל שלח) כדי להגדיר סיסמה.",
           linkExpired:
-            "הקישור פג תוקף או שהסיסמה כבר הוגדרה. בקשו מהמנהל קישור חדש.",
+            "הסיסמה כבר הוגדרה עבור חשבון זה, או שהקישור אינו תקף. התחברו עם המייל והסיסמה, או בקשו מהמנהל קישור חדש.",
         }
       : {
           title: "Set password",
@@ -76,7 +76,7 @@ export function SetPasswordPage({ locale }: { locale: Locale }) {
           noSession:
             "Open the link from your invite email (or the link your admin shared) to set a password.",
           linkExpired:
-            "This link is no longer valid, or a password was already set. Ask your admin for a new invite.",
+            "A password was already set for this account, or the link is invalid. Sign in with your email and password, or ask your admin for a new invite.",
         };
 
   const recoveryCopy =
@@ -197,6 +197,11 @@ export function SetPasswordPage({ locale }: { locale: Locale }) {
       if (token) {
         // Server sets password; then sign in with email + password.
         await setPasswordWithDurableInvite(token, password);
+        // Drop ?invite= so refresh/back doesn't keep a spent token in the URL.
+        const url = new URL(window.location.href);
+        url.searchParams.delete("invite");
+        window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+        setInviteReady(false);
         // Keep PlatformAuthProvider in sync after inviteApi's sign-in.
         try {
           await refreshAccountStatus();
@@ -227,8 +232,12 @@ export function SetPasswordPage({ locale }: { locale: Locale }) {
     );
   }
 
-  const canShowInviteForm = Boolean(inviteToken) && inviteReady && !linkError;
-  const canShowSessionForm = Boolean(session);
+  // Invite URLs must not fall back to "has session → show form". After a
+  // successful set-password the user is signed in; reopening ?invite= would
+  // otherwise show the form again even though the token is spent.
+  const hasInviteParam = Boolean(inviteToken);
+  const canShowInviteForm = hasInviteParam && inviteReady && !linkError;
+  const canShowSessionForm = !hasInviteParam && Boolean(session);
 
   if (done) {
     return (
