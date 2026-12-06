@@ -8,6 +8,7 @@ import {
   fetchDashboardMetrics,
   type DashboardMetrics,
 } from "../../lib/metricsClient";
+import type { DislikedAnswer } from "../../lib/dashboardTypes";
 import {
   Card,
   DailyBars,
@@ -29,6 +30,14 @@ const STAGE_LABELS: Record<string, string> = {
   search: "חיפוש + טעינת עמודים",
   answer: "מודל התשובה",
   total: "סה״כ",
+};
+
+const OUTCOME_LABELS: Record<string, string> = {
+  answered: "נענה",
+  refused: "סירוב",
+  no_match: "לא נמצא עמוד",
+  uncited: "ללא ציטוט",
+  error: "שגיאה",
 };
 
 export function DashboardPage() {
@@ -258,6 +267,16 @@ function DashboardBody({ data }: { data: DashboardMetrics }) {
             <BreakdownTable rows={data.byDocument} />
           </Card>
         </div>
+        <Card
+          title="תשובות שקיבלו 👎"
+          note={
+            data.dislikes.length > 0
+              ? `${fmt.int(data.dislikes.length)} בטווח · מציג 5 בכל פעם · כולל הערה אם נכתבה`
+              : "אין דירוגי 👎 בטווח שנבחר"
+          }
+        >
+          <DislikesList items={data.dislikes} />
+        </Card>
       </Section>
 
       {/* ---------------------------------------------------------- Tokens */}
@@ -321,5 +340,73 @@ function BreakdownTable({ rows }: { rows: DashboardMetrics["byFolder"] }) {
         { label: "ניסוח מחדש", render: (r) => fmt.pct(r.rephraseRate), numeric: true },
       ]}
     />
+  );
+}
+
+const DISLIKES_PAGE_SIZE = 5;
+
+function DislikesList({ items }: { items: DislikedAnswer[] }) {
+  const [visible, setVisible] = useState(DISLIKES_PAGE_SIZE);
+
+  useEffect(() => {
+    setVisible(DISLIKES_PAGE_SIZE);
+  }, [items]);
+
+  if (items.length === 0) {
+    return (
+      <p className="py-6 text-center text-sm text-surface-500">
+        אין תשובות שקיבלו דירוג שלילי בטווח זה.
+      </p>
+    );
+  }
+
+  const shown = items.slice(0, visible);
+  const remaining = items.length - shown.length;
+
+  return (
+    <div className="space-y-3">
+      <ul className="space-y-3">
+        {shown.map((item) => (
+          <li
+            key={item.id}
+            className="rounded-[1rem] bg-surface-50 px-4 py-3 ring-1 ring-surface-200"
+          >
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-surface-500">
+              <time dateTime={item.createdAt}>
+                {new Date(item.createdAt).toLocaleString("he-IL")}
+              </time>
+              <span>{OUTCOME_LABELS[item.outcome] ?? item.outcome}</span>
+            </div>
+            <p className="text-xs font-medium text-surface-500">שאלה</p>
+            <p className="mt-0.5 whitespace-pre-wrap text-sm text-surface-900">
+              {item.question}
+            </p>
+            <p className="mt-3 text-xs font-medium text-surface-500">תשובה</p>
+            <p className="mt-0.5 max-h-40 overflow-y-auto whitespace-pre-wrap text-sm text-surface-800">
+              {item.answer}
+            </p>
+            {item.comment ? (
+              <>
+                <p className="mt-3 text-xs font-medium text-surface-500">הערת המשתמש</p>
+                <p className="mt-0.5 whitespace-pre-wrap text-sm text-rose-800">
+                  {item.comment}
+                </p>
+              </>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      {remaining > 0 ? (
+        <div className="flex justify-center">
+          <button
+            type="button"
+            onClick={() => setVisible((n) => n + DISLIKES_PAGE_SIZE)}
+            className="rounded-full bg-white px-4 py-1.5 text-xs text-surface-700 ring-1 ring-black/5 hover:bg-surface-100"
+          >
+            הצג עוד ({Math.min(DISLIKES_PAGE_SIZE, remaining)} מתוך {remaining})
+          </button>
+        </div>
+      ) : null}
+    </div>
   );
 }

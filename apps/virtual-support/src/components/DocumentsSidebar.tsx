@@ -96,7 +96,7 @@ interface DocumentsSidebarProps {
   onDeleteFolder: (id: string) => void;
   /** Opens the OneNote (Word export) import dialog. */
   onImport: () => void;
-  /** Opens the Word export dialog. */
+  /** Opens the Word / HTML export dialog. */
   onExport: () => void;
 }
 

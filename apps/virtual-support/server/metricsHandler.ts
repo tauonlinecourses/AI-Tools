@@ -7,7 +7,9 @@ import { createVsServiceClient } from "./vsSupabase.js";
 import { documentContentHash } from "./docPlainText.js";
 import {
   computeDashboardMetrics,
+  DISLIKES_LIMIT,
   type DashboardMetrics,
+  type DislikedLogRow,
   type IndexFreshness,
   type MetricsDocument,
   type MetricsLogRow,
@@ -62,7 +64,7 @@ export async function getDashboardMetrics(
     if (!data || data.length < PAGE_SIZE) break;
   }
 
-  const [docsRes, foldersRes, chunkRes] = await Promise.all([
+  const [docsRes, foldersRes, chunkRes, dislikesRes] = await Promise.all([
     client.from("documents").select("id, title, body, folder_id, content_hash"),
     client.from("folders").select("id, name"),
     client
@@ -70,10 +72,20 @@ export async function getDashboardMetrics(
       .select("created_at")
       .order("created_at", { ascending: false })
       .limit(1),
+    client
+      .from("ask_log")
+      .select("id, created_at, question, answer, vote_comment, outcome")
+      .eq("vote", "down")
+      .gte("created_at", from.toISOString())
+      .order("created_at", { ascending: false })
+      .limit(DISLIKES_LIMIT),
   ]);
   if (docsRes.error) throw new Error(docsRes.error.message);
   if (foldersRes.error) throw new Error(foldersRes.error.message);
   if (chunkRes.error) throw new Error(chunkRes.error.message);
+  if (dislikesRes.error) throw new Error(dislikesRes.error.message);
+
+  const dislikedRows = (dislikesRes.data ?? []) as unknown as DislikedLogRow[];
 
   const folderName = new Map(
     (foldersRes.data ?? []).map((f) => [f.id as string, f.name as string])
@@ -103,5 +115,13 @@ export async function getDashboardMetrics(
     }
   }
 
-  return computeDashboardMetrics({ rows, documents, index, from, to, days });
+  return computeDashboardMetrics({
+    rows,
+    documents,
+    index,
+    from,
+    to,
+    days,
+    dislikedRows,
+  });
 }

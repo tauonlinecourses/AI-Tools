@@ -10,10 +10,12 @@ import {
   applyRtlToDocumentXml,
   buildDocxBlob,
   buildExportHtml,
+  buildHtmlBlob,
   exportFilename,
   formatOneNoteDate,
   formatOneNoteTime,
   orderDocumentsForExport,
+  wrapExportHtmlDocument,
 } from "./onenoteExport";
 import type { Document, Folder } from "./types";
 
@@ -199,10 +201,56 @@ describe("orderDocumentsForExport", () => {
 });
 
 describe("exportFilename", () => {
-  it("uses local YYYY-MM-DD", () => {
-    expect(exportFilename(new Date(2026, 2, 2))).toBe(
-      "Virtual-TAU-export-2026-03-02.docx"
-    );
+  it("uses local YYYY-MM-DD and the chosen format extension", () => {
+    const when = new Date(2026, 2, 2);
+    expect(exportFilename(when)).toBe("Virtual-TAU-export-2026-03-02.docx");
+    expect(exportFilename(when, "docx")).toBe("Virtual-TAU-export-2026-03-02.docx");
+    expect(exportFilename(when, "html")).toBe("Virtual-TAU-export-2026-03-02.html");
+  });
+});
+
+describe("wrapExportHtmlDocument / buildHtmlBlob", () => {
+  it("wraps body HTML as a Hebrew RTL document", () => {
+    const doc = wrapExportHtmlDocument("<p>שלום</p>");
+    expect(doc).toContain("<!DOCTYPE html>");
+    expect(doc).toContain('lang="he"');
+    expect(doc).toContain('dir="rtl"');
+    expect(doc).toContain("<p>שלום</p>");
+  });
+
+  it("builds a standalone .html blob with rich content and page markers", async () => {
+    const richBody =
+      "<h1>כותרת ראשית</h1>" +
+      "<p>טקסט עם <strong>מודגש</strong>.</p>" +
+      '<p>קישור: <a href="https://example.com">לחץ כאן</a></p>';
+
+    const { blob, imagesFailed } = await buildHtmlBlob([
+      {
+        title: "עמוד מעוצב",
+        body: richBody,
+        updatedAt: new Date(2025, 2, 30, 12, 3).toISOString(),
+      },
+      {
+        title: "עמוד שני",
+        body: "<p>תוכן פשוט</p>",
+        updatedAt: new Date(2026, 5, 16, 8, 39).toISOString(),
+      },
+    ]);
+
+    expect(imagesFailed).toBe(0);
+    expect(blob.type).toContain("text/html");
+    const html = await blob.text();
+    expect(html).toContain("<!DOCTYPE html>");
+    expect(html).toContain('dir="rtl"');
+    expect(html).toContain("עמוד מעוצב");
+    expect(html).toContain("עמוד שני");
+    expect(html).toContain("<h1>");
+    expect(html).toContain("<strong>");
+    expect(html).toContain('href="https://example.com"');
+    expect(html).toContain("תוכן פשוט");
+
+    const texts = paragraphTexts(html);
+    expect(findPageStarts(texts).length).toBe(2);
   });
 });
 

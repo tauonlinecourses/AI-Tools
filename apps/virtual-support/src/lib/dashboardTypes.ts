@@ -28,6 +28,17 @@ export type Breakdown = {
   rephraseRate: number | null;
 };
 
+/** A 👎-rated ask_log row for the dashboard review list. */
+export type DislikedAnswer = {
+  id: string;
+  createdAt: string;
+  question: string;
+  answer: string;
+  /** Optional “מה לא היה תקין?” text; null when the user left none. */
+  comment: string | null;
+  outcome: string;
+};
+
 export type DailyPoint = {
   day: string;
   requests: number;
@@ -77,5 +88,7 @@ export type DashboardMetrics = {
   releases: Array<{ version: string; day: string }>;
   byFolder: Breakdown[];
   byDocument: Breakdown[];
+  /** Newest 👎 answers in the range (capped); for the review list. */
+  dislikes: DislikedAnswer[];
   index: IndexFreshness;
 };
