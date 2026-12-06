@@ -17,6 +17,7 @@ export {
   listAllowedToolIds,
   listUserGroups,
   getMyAccountStatus,
+  getMyProfileAuthInfo,
   updatePlatformPassword,
   resetPlatformPasswordForEmail,
   verifyPlatformPassword,
@@ -38,7 +39,12 @@ export {
   isPlatformToolId,
 } from "./client.js";
 
-export type { AccountStatus, PlatformGroup, PlatformToolId } from "./client.js";
+export type {
+  AccountStatus,
+  PlatformGroup,
+  PlatformToolId,
+  ProfileAuthInfo,
+} from "./client.js";
 
 export {
   AuthError,

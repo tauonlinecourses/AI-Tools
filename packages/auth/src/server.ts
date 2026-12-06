@@ -153,7 +153,7 @@ export async function assertUserIsApproved(userId: string): Promise<void> {
   const admin = createPlatformServiceClient();
   const { data, error } = await admin
     .from("profiles")
-    .select("status")
+    .select("status, password_set_at")
     .eq("id", userId)
     .maybeSingle();
   if (error) throw error;
@@ -163,6 +163,11 @@ export async function assertUserIsApproved(userId: string): Promise<void> {
   }
   if (status !== "approved") {
     throw new AuthError("Account pending admin approval", 403);
+  }
+  // Invite claim mints a session before the user chooses a password — block
+  // hub/tools until password_set_at is written.
+  if (data?.password_set_at == null) {
+    throw new AuthError("Set a password before using the platform", 403);
   }
 }
 
@@ -185,7 +190,8 @@ export async function requireToolAccessFromRequest(
   toolId: string
 ): Promise<VerifiedPlatformUser> {
   const verified = await verifyPlatformRequest(req);
-  // `user_has_tool_access` already requires profiles.status = 'approved'.
+  // Approved + password set; RPC still enforces tool membership.
+  await assertUserIsApproved(verified.user.id);
   await assertUserHasToolAccess(verified.user.id, toolId);
   return verified;
 }

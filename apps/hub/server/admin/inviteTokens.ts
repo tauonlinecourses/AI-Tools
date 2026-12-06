@@ -39,14 +39,9 @@ export async function assignInviteToken(userId: string): Promise<string> {
   return token;
 }
 
-/**
- * Exchange a durable invite token for a one-time Auth OTP hash the client
- * verifies with `verifyOtp`. Fails once the password has been set.
- */
-export async function claimInviteToken(token: string): Promise<{
+async function loadPendingInviteProfile(token: string): Promise<{
+  userId: string;
   email: string;
-  tokenHash: string;
-  type: "magiclink";
 }> {
   const raw = token.trim();
   if (!raw || raw.length < 32) {
@@ -80,23 +75,36 @@ export async function claimInviteToken(token: string): Promise<{
     throw new AuthError("Invite user has no email", 500);
   }
 
-  const { data, error } = await admin.auth.admin.generateLink({
-    type: "magiclink",
-    email,
-  });
+  return { userId: String(profile.id), email };
+}
+
+/** Validate a durable invite token without signing the user in. */
+export async function peekInviteToken(token: string): Promise<{ email: string }> {
+  const { email } = await loadPendingInviteProfile(token);
+  return { email };
+}
+
+/**
+ * Set the invitee's password via service_role (no client Auth session required).
+ * Clears the durable token afterward.
+ */
+export async function setPasswordWithInviteToken(input: {
+  token: string;
+  password: string;
+}): Promise<{ email: string }> {
+  const password = input.password;
+  if (!password || password.length < 6) {
+    throw new AuthError("Password must be at least 6 characters", 400);
+  }
+
+  const { userId, email } = await loadPendingInviteProfile(input.token);
+  const admin = serviceClient();
+  const { error } = await admin.auth.admin.updateUserById(userId, { password });
   if (error) {
-    throw new AuthError(error.message || "Could not open invite", 400);
+    throw new AuthError(error.message || "Could not set password", 400);
   }
-
-  const tokenHash =
-    (
-      data as { properties?: { hashed_token?: string } } | null
-    )?.properties?.hashed_token?.trim() || "";
-  if (!tokenHash) {
-    throw new AuthError("Could not open invite", 500);
-  }
-
-  return { email, tokenHash, type: "magiclink" };
+  await markInvitePasswordSet(userId);
+  return { email };
 }
 
 /** Clear the durable token after the invited user successfully sets a password. */

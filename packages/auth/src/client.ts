@@ -171,8 +171,14 @@ export type PlatformGroup = {
 
 export type { AccountStatus };
 
-/** Current user's profile status (RLS: own row only). */
-export async function getMyAccountStatus(): Promise<AccountStatus> {
+export type ProfileAuthInfo = {
+  status: AccountStatus;
+  /** True until the user finishes /auth/set-password after an invite. */
+  mustSetPassword: boolean;
+};
+
+/** Current user's profile status + password gate (RLS: own row only). */
+export async function getMyProfileAuthInfo(): Promise<ProfileAuthInfo> {
   const client = getPlatformClient();
   // Prefer local session (no network) over getUser(), which always hits Auth.
   const {
@@ -185,11 +191,20 @@ export async function getMyAccountStatus(): Promise<AccountStatus> {
 
   const { data, error } = await client
     .from("profiles")
-    .select("status")
+    .select("status, password_set_at")
     .eq("id", user.id)
     .maybeSingle();
   if (error) throw error;
-  return normalizeAccountStatus(data?.status);
+  return {
+    status: normalizeAccountStatus(data?.status),
+    mustSetPassword: data?.password_set_at == null,
+  };
+}
+
+/** Current user's profile status (RLS: own row only). */
+export async function getMyAccountStatus(): Promise<AccountStatus> {
+  const info = await getMyProfileAuthInfo();
+  return info.status;
 }
 
 export async function updatePlatformPassword(password: string): Promise<void> {

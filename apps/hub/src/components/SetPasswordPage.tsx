@@ -9,9 +9,9 @@ import {
 import { usePlatformAuth } from "@workspace/auth/react";
 import type { Locale } from "../i18n";
 import {
-  claimDurableInvite,
-  completeDurableInvite,
   inviteTokenFromUrl,
+  peekDurableInvite,
+  setPasswordWithDurableInvite,
 } from "../lib/inviteApi";
 import { SoftPageBg } from "./SoftPageBg";
 
@@ -40,11 +40,15 @@ function authErrorFromUrl(): string | null {
 export function SetPasswordPage({ locale }: { locale: Locale }) {
   const homeHref = locale === "en" ? "/en" : "/";
   const navigate = useNavigate();
-  const { loading, session } = usePlatformAuth();
+  const { loading, session, refreshAccountStatus } = usePlatformAuth();
   const [isRecovery, setIsRecovery] = useState(() => detectRecoveryFromUrl());
   const [linkError, setLinkError] = useState(() => authErrorFromUrl());
-  const [claiming, setClaiming] = useState(() => Boolean(inviteTokenFromUrl()));
-  const claimStarted = useRef(false);
+  const inviteToken = inviteTokenFromUrl();
+  const [inviteReady, setInviteReady] = useState(false);
+  const [validatingInvite, setValidatingInvite] = useState(() =>
+    Boolean(inviteToken)
+  );
+  const inviteChecked = useRef(false);
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -151,22 +155,27 @@ export function SetPasswordPage({ locale }: { locale: Locale }) {
     };
   }, []);
 
-  // Durable invite (?invite=): mint a fresh Auth session on every open until
-  // the password is set. Supabase's own email OTPs remain one-time.
+  // Durable invite (?invite=): validate the token only — do not create a
+  // browser session until the password is saved (avoids Auth session missing
+  // and accidental admin-session swap).
   useEffect(() => {
     const token = inviteTokenFromUrl();
-    if (!token || !isPlatformConfigured() || claimStarted.current) return;
-    claimStarted.current = true;
-    setClaiming(true);
+    if (!token || !isPlatformConfigured() || inviteChecked.current) return;
+    inviteChecked.current = true;
+    setValidatingInvite(true);
     setLinkError(null);
-    void claimDurableInvite(token)
+    void peekDurableInvite(token)
+      .then(() => {
+        setInviteReady(true);
+      })
       .catch((err) => {
+        setInviteReady(false);
         setLinkError(
           err instanceof Error ? err.message : "Invalid or expired invite link"
         );
       })
       .finally(() => {
-        setClaiming(false);
+        setValidatingInvite(false);
       });
   }, []);
 
@@ -184,11 +193,23 @@ export function SetPasswordPage({ locale }: { locale: Locale }) {
     }
     setSubmitting(true);
     try {
-      await updatePlatformPassword(password);
-      try {
-        await completeDurableInvite();
-      } catch {
-        // Password was saved; clearing the invite token is best-effort.
+      const token = inviteTokenFromUrl();
+      if (token) {
+        // Server sets password; then sign in with email + password.
+        await setPasswordWithDurableInvite(token, password);
+        // Keep PlatformAuthProvider in sync after inviteApi's sign-in.
+        try {
+          await refreshAccountStatus();
+        } catch {
+          // Continue; next navigation reloads membership.
+        }
+      } else {
+        await updatePlatformPassword(password);
+        try {
+          await refreshAccountStatus();
+        } catch {
+          // Hub gate reads mustSetPassword on next navigation.
+        }
       }
       setDone(true);
     } catch (err) {
@@ -198,13 +219,16 @@ export function SetPasswordPage({ locale }: { locale: Locale }) {
     }
   }
 
-  if (loading || claiming) {
+  if (loading || validatingInvite) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-white">
         <Spinner />
       </div>
     );
   }
+
+  const canShowInviteForm = Boolean(inviteToken) && inviteReady && !linkError;
+  const canShowSessionForm = Boolean(session);
 
   if (done) {
     return (
@@ -230,7 +254,7 @@ export function SetPasswordPage({ locale }: { locale: Locale }) {
     );
   }
 
-  if (!session) {
+  if (!canShowSessionForm && !canShowInviteForm) {
     return (
       <div
         className="relative flex min-h-screen items-center justify-center bg-white px-6 pb-24"

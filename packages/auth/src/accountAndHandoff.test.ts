@@ -3,7 +3,7 @@ import { normalizeAccountStatus } from "./constants";
 import { createMembershipTracker } from "./membershipTracker";
 
 const state = vi.hoisted(() => ({
-  profile: null as { status: unknown } | null,
+  profile: null as { status: unknown; password_set_at?: string | null } | null,
   codes: [] as Record<string, unknown>[],
   purgeFails: false,
   purgedBefore: [] as string[],
@@ -93,15 +93,26 @@ describe("normalizeAccountStatus", () => {
 });
 
 describe("assertUserIsApproved", () => {
-  it("allows an approved user", async () => {
-    state.profile = { status: "approved" };
+  it("allows an approved user who has set a password", async () => {
+    state.profile = {
+      status: "approved",
+      password_set_at: "2026-01-01T00:00:00Z",
+    };
     await expect(assertUserIsApproved("u1")).resolves.toBeUndefined();
   });
 
+  it("blocks an approved invitee who has not set a password", async () => {
+    state.profile = { status: "approved", password_set_at: null };
+    await expect(assertUserIsApproved("u1")).rejects.toMatchObject({
+      statusCode: 403,
+      message: expect.stringContaining("password"),
+    });
+  });
+
   it.each([
-    ["pending", { status: "pending" }],
-    ["rejected", { status: "rejected" }],
-    ["null status", { status: null }],
+    ["pending", { status: "pending", password_set_at: "2026-01-01T00:00:00Z" }],
+    ["rejected", { status: "rejected", password_set_at: "2026-01-01T00:00:00Z" }],
+    ["null status", { status: null, password_set_at: "2026-01-01T00:00:00Z" }],
     ["missing profile", null],
   ])("blocks %s with 403", async (_name, profile) => {
     state.profile = profile;

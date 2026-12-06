@@ -20,7 +20,10 @@ vi.mock("@supabase/supabase-js", () => ({
           return query;
         },
         maybeSingle: async () => ({
-          data: { status: PROFILE_STATUS[userId] ?? "approved" },
+          data: {
+            status: PROFILE_STATUS[userId] ?? "approved",
+            password_set_at: "2026-01-01T00:00:00Z",
+          },
           error: null,
         }),
       };

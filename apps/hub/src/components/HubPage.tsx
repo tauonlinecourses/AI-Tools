@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { persistHubLocale, Spinner } from "@workspace/ui";
 import { isEndedSessionHandoffError } from "@workspace/auth/client";
 import { usePlatformAuth } from "@workspace/auth/react";
@@ -35,10 +35,13 @@ export function HubPage({ locale }: { locale: Locale }) {
     signOut,
     user,
     accountStatus,
+    mustSetPassword,
   } = usePlatformAuth();
   const [activeGroupId, setActiveGroupId] = useState<string>("All");
   const [publicGroups, setPublicGroups] = useState<PublicGroup[]>([]);
   const adminHref = locale === "en" ? "/en/admin" : "/admin";
+  const setPasswordHref =
+    locale === "en" ? "/en/auth/set-password" : "/auth/set-password";
 
   useEffect(() => {
     document.documentElement.lang = t.htmlLang;
@@ -126,6 +129,10 @@ export function HubPage({ locale }: { locale: Locale }) {
 
   if (!session) {
     return <LoginPage locale={locale} />;
+  }
+
+  if (mustSetPassword) {
+    return <Navigate to={setPasswordHref} replace />;
   }
 
   if (accountStatus === "pending" || accountStatus === "rejected") {

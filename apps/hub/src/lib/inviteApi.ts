@@ -1,6 +1,6 @@
 import {
-  getPlatformClient,
   isPlatformConfigured,
+  signInWithPassword,
 } from "@workspace/auth/client";
 
 async function parseJson<T>(res: Response): Promise<T> {
@@ -17,42 +17,37 @@ async function parseJson<T>(res: Response): Promise<T> {
   return body as T;
 }
 
-/** Open a durable invite link: mint a fresh session via verifyOtp. */
-export async function claimDurableInvite(token: string): Promise<void> {
+/** Validate a durable invite link without creating a browser session. */
+export async function peekDurableInvite(token: string): Promise<{ email: string }> {
   if (!isPlatformConfigured()) {
     throw new Error("Platform auth is not configured");
   }
   const res = await fetch("/api/invite-claim", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "claim", token }),
+    body: JSON.stringify({ action: "peek", token }),
   });
-  const data = await parseJson<{
-    tokenHash: string;
-    type: "magiclink";
-  }>(res);
-
-  const { error } = await getPlatformClient().auth.verifyOtp({
-    token_hash: data.tokenHash,
-    type: data.type,
-  });
-  if (error) throw error;
+  return parseJson<{ email: string }>(res);
 }
 
-/** Invalidate the durable invite after the user successfully sets a password. */
-export async function completeDurableInvite(): Promise<void> {
-  if (!isPlatformConfigured()) return;
-  const { data, error } = await getPlatformClient().auth.getSession();
-  if (error) throw error;
-  const accessToken = data.session?.access_token;
-  if (!accessToken) return;
-
+/**
+ * Set password for a durable invite (server-side), then sign in with that
+ * email + password. Avoids client `updateUser` / "Auth session missing".
+ */
+export async function setPasswordWithDurableInvite(
+  token: string,
+  password: string
+): Promise<void> {
+  if (!isPlatformConfigured()) {
+    throw new Error("Platform auth is not configured");
+  }
   const res = await fetch("/api/invite-claim", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "complete", accessToken }),
+    body: JSON.stringify({ action: "setPassword", token, password }),
   });
-  await parseJson<{ ok: boolean }>(res);
+  const data = await parseJson<{ email: string; ok: boolean }>(res);
+  await signInWithPassword(data.email, password);
 }
 
 export function inviteTokenFromUrl(): string | null {

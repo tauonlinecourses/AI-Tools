@@ -5,7 +5,7 @@ type Row = Record<string, unknown>;
 const db = vi.hoisted(() => ({
   profiles: [] as Row[],
   users: [] as { id: string; email: string }[],
-  generateFails: false,
+  updatePasswordFails: false,
 }));
 
 function fakeTable() {
@@ -55,15 +55,12 @@ vi.mock("@workspace/auth/server", async (importOriginal) => ({
           data: { user: db.users.find((u) => u.id === id) ?? null },
           error: null,
         }),
-        generateLink: async ({ email }: { email: string }) => {
-          if (db.generateFails) {
-            return { data: null, error: { message: "gen failed" } };
+        updateUserById: async (id: string) => {
+          if (db.updatePasswordFails) {
+            return { data: { user: null }, error: { message: "pw failed" } };
           }
           return {
-            data: {
-              user: { id: "u1", email },
-              properties: { hashed_token: "fresh-hash" },
-            },
+            data: { user: db.users.find((u) => u.id === id) ?? null },
             error: null,
           };
         },
@@ -74,7 +71,8 @@ vi.mock("@workspace/auth/server", async (importOriginal) => ({
 
 const {
   assignInviteToken,
-  claimInviteToken,
+  peekInviteToken,
+  setPasswordWithInviteToken,
   markInvitePasswordSet,
   durableInviteLink,
   ensureUserInviteLink,
@@ -83,7 +81,7 @@ const {
 beforeEach(() => {
   db.profiles = [];
   db.users = [];
-  db.generateFails = false;
+  db.updatePasswordFails = false;
 });
 
 describe("durableInviteLink", () => {
@@ -94,8 +92,8 @@ describe("durableInviteLink", () => {
   });
 });
 
-describe("claimInviteToken", () => {
-  it("mints a fresh magiclink hash while password is unset", async () => {
+describe("peekInviteToken", () => {
+  it("returns the email for a pending invite", async () => {
     db.users.push({ id: "u1", email: "a@example.test" });
     db.profiles.push({
       id: "u1",
@@ -103,11 +101,8 @@ describe("claimInviteToken", () => {
       invite_token: "a".repeat(32),
       password_set_at: null,
     });
-    const res = await claimInviteToken("a".repeat(32));
-    expect(res).toEqual({
+    await expect(peekInviteToken("a".repeat(32))).resolves.toEqual({
       email: "a@example.test",
-      tokenHash: "fresh-hash",
-      type: "magiclink",
     });
   });
 
@@ -118,9 +113,26 @@ describe("claimInviteToken", () => {
       invite_token: "a".repeat(32),
       password_set_at: "2026-01-01T00:00:00Z",
     });
-    await expect(claimInviteToken("a".repeat(32))).rejects.toMatchObject({
+    await expect(peekInviteToken("a".repeat(32))).rejects.toMatchObject({
       statusCode: 410,
     });
+  });
+});
+
+describe("setPasswordWithInviteToken", () => {
+  it("sets the password and clears the invite token", async () => {
+    db.users.push({ id: "u1", email: "a@example.test" });
+    db.profiles.push({
+      id: "u1",
+      status: "approved",
+      invite_token: "a".repeat(32),
+      password_set_at: null,
+    });
+    await expect(
+      setPasswordWithInviteToken({ token: "a".repeat(32), password: "secret1" })
+    ).resolves.toEqual({ email: "a@example.test" });
+    expect(db.profiles[0].invite_token).toBeNull();
+    expect(db.profiles[0].password_set_at).toBeTruthy();
   });
 });
 

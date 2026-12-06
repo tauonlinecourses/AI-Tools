@@ -11,7 +11,7 @@ import {
 import type { Session, User } from "@supabase/supabase-js";
 import {
   clearLocalPlatformSession,
-  getMyAccountStatus,
+  getMyProfileAuthInfo,
   getPlatformClient,
   getPlatformSession,
   isPlatformConfigured,
@@ -42,12 +42,15 @@ async function fetchGroups(): Promise<PlatformGroup[]> {
   }
 }
 
-async function fetchAccountStatus(): Promise<AccountStatus> {
+async function fetchProfileAuth(): Promise<{
+  status: AccountStatus;
+  mustSetPassword: boolean;
+}> {
   try {
-    return await getMyAccountStatus();
+    return await getMyProfileAuthInfo();
   } catch {
     // Fail closed: do not treat unknown status as approved.
-    return "pending";
+    return { status: "pending", mustSetPassword: false };
   }
 }
 
@@ -62,6 +65,8 @@ type AuthState = {
   isAdmin: boolean;
   /** Profile approval status; null while unsigned or still loading membership. */
   accountStatus: AccountStatus | null;
+  /** True when an invite session exists but no password has been saved yet. */
+  mustSetPassword: boolean;
   /** True when the login ended without this tab's own sign-out. */
   sessionEnded: boolean;
   signIn: (email: string, password: string) => Promise<void>;
@@ -83,6 +88,7 @@ export function PlatformAuthProvider({ children }: { children: ReactNode }) {
   const [accountStatus, setAccountStatus] = useState<AccountStatus | null>(
     null
   );
+  const [mustSetPassword, setMustSetPassword] = useState(false);
 
   const [tracker] = useState(createMembershipTracker);
   const [sessionEnded, setSessionEnded] = useState(false);
@@ -97,21 +103,29 @@ export function PlatformAuthProvider({ children }: { children: ReactNode }) {
   }, [configured]);
 
   const refreshAccountStatus = useCallback(async () => {
-    setAccountStatus(configured ? await fetchAccountStatus() : null);
+    if (!configured) {
+      setAccountStatus(null);
+      setMustSetPassword(false);
+      return;
+    }
+    const info = await fetchProfileAuth();
+    setAccountStatus(info.status);
+    setMustSetPassword(info.mustSetPassword);
   }, [configured]);
 
   /** Loads all membership at once; `loading` ends when the newest load lands. */
   const refreshMembership = useCallback(async () => {
     const request = tracker.beginRequest();
-    const [nextTools, nextGroups, nextStatus] = await Promise.all([
+    const [nextTools, nextGroups, nextAuth] = await Promise.all([
       fetchAllowedToolIds(),
       fetchGroups(),
-      fetchAccountStatus(),
+      fetchProfileAuth(),
     ]);
     if (!tracker.isLatest(request)) return;
     setAllowedToolIds(nextTools);
     setGroups(nextGroups);
-    setAccountStatus(nextStatus);
+    setAccountStatus(nextAuth.status);
+    setMustSetPassword(nextAuth.mustSetPassword);
     setLoading(false);
   }, [tracker]);
 
@@ -129,6 +143,7 @@ export function PlatformAuthProvider({ children }: { children: ReactNode }) {
     setAllowedToolIds([]);
     setGroups([]);
     setAccountStatus(null);
+    setMustSetPassword(false);
     setLoading(false);
   }, [tracker]);
 
@@ -213,6 +228,7 @@ export function PlatformAuthProvider({ children }: { children: ReactNode }) {
       groups,
       isAdmin,
       accountStatus,
+      mustSetPassword,
       sessionEnded,
       signIn,
       signOut,
@@ -229,6 +245,7 @@ export function PlatformAuthProvider({ children }: { children: ReactNode }) {
       groups,
       isAdmin,
       accountStatus,
+      mustSetPassword,
       sessionEnded,
       signIn,
       signOut,

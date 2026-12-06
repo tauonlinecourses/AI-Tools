@@ -40,8 +40,14 @@ export function AdminPage({
   const homeHref = locale === "en" ? "/en" : "/";
   const adminHref = locale === "en" ? "/en/admin" : "/admin";
   const navigate = useNavigate();
-  const { loading: authLoading, session, isAdmin, accountStatus, user } =
-    usePlatformAuth();
+  const {
+    loading: authLoading,
+    session,
+    isAdmin,
+    accountStatus,
+    mustSetPassword,
+    user,
+  } = usePlatformAuth();
 
   const [tab, setTab] = useState<Tab>(initialTab);
   const [users, setUsers] = useState<AdminUserRow[]>([]);
@@ -163,6 +169,15 @@ export function AdminPage({
 
   if (!session) {
     return <Navigate to={homeHref} replace />;
+  }
+
+  if (mustSetPassword) {
+    return (
+      <Navigate
+        to={locale === "en" ? "/en/auth/set-password" : "/auth/set-password"}
+        replace
+      />
+    );
   }
 
   if (accountStatus === "pending" || accountStatus === "rejected") {

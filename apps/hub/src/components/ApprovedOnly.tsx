@@ -12,8 +12,11 @@ export function ApprovedOnly({
   locale: Locale;
   children: ReactNode;
 }) {
-  const { loading, session, accountStatus } = usePlatformAuth();
+  const { loading, session, accountStatus, mustSetPassword } =
+    usePlatformAuth();
   const homeHref = locale === "en" ? "/en" : "/";
+  const setPasswordHref =
+    locale === "en" ? "/en/auth/set-password" : "/auth/set-password";
 
   if (loading) {
     return (
@@ -24,6 +27,9 @@ export function ApprovedOnly({
   }
   if (!session) {
     return <Navigate to={homeHref} replace />;
+  }
+  if (mustSetPassword) {
+    return <Navigate to={setPasswordHref} replace />;
   }
   if (accountStatus === "pending" || accountStatus === "rejected") {
     return <AccountStatusPage locale={locale} status={accountStatus} />;
