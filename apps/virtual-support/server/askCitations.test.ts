@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  decideAnswer,
+  normalizeMarkdownLinks,
   isRefusal,
   normalizeCitations,
   processCitations,
@@ -50,6 +52,18 @@ describe("processCitations", () => {
     expect(r.text).toBe("תשובה בלי ציטוטים.");
   });
 
+  it("accepts spaces inside the brackets", () => {
+    const r = processCitations("א [ 2 ].", 2);
+    expect(r.text).toBe("א [1].");
+    expect(r.order).toEqual([2]);
+  });
+
+  it("treats every marker as invalid when no pages were sent", () => {
+    const r = processCitations("א [1].", 0);
+    expect(r.order).toEqual([]);
+    expect(r.text).toBe("א.");
+  });
+
   it("keeps step lists and line breaks intact", () => {
     const r = processCitations("1. היכנסו [2]\n2. לחצו שמירה [2]", 2);
     expect(r.text).toBe("1. היכנסו [1]\n2. לחצו שמירה [1]");
@@ -71,7 +85,81 @@ describe("refusal and history helpers", () => {
     ).toBe(false);
   });
 
+  it("detects the refusal with quotes, no final period, or a short lead-in", () => {
+    expect(isRefusal(`"${REFUSAL_SENTENCE}"`)).toBe(true);
+    expect(isRefusal(REFUSAL_SENTENCE.replace(/\.$/, ""))).toBe(true);
+    expect(isRefusal(`מצטער, ${REFUSAL_SENTENCE}`)).toBe(true);
+  });
+
+  it("does not treat an empty answer as a refusal", () => {
+    expect(isRefusal("")).toBe(false);
+  });
+
   it("strips markers from history text", () => {
     expect(stripCitationMarkers("א [1]. ב [1, 2].")).toBe("א. ב.");
+  });
+});
+
+describe("decideAnswer", () => {
+  const sent = ["page-1", "page-2", "page-3"];
+
+  it("shows only the cited pages, renumbered in citation order", () => {
+    const d = decideAnswer("א [3]. ב [1]. ג [3].", sent);
+    expect(d).toEqual({
+      outcome: "answered",
+      answer: "א [1]. ב [2]. ג [1].",
+      sources: ["page-3", "page-1"],
+      cited: true,
+    });
+  });
+
+  it("never lists a page that was sent but not cited", () => {
+    expect(decideAnswer("א [2].", sent).sources).toEqual(["page-2"]);
+  });
+
+  it("replaces an answer with no citations by the not-covered sentence, with no sources", () => {
+    const d = decideAnswer("1. פתחו את הדפדפן.\n2. מחקו קוקיז.", sent);
+    expect(d.outcome).toBe("uncited");
+    expect(d.answer).toBe(REFUSAL_SENTENCE);
+    expect(d.sources).toEqual([]);
+    expect(d.cited).toBe(false);
+    expect(d.modelAnswer).toBe("1. פתחו את הדפדפן.\n2. מחקו קוקיז.");
+  });
+
+  it("treats citations only to pages that were not sent as uncited", () => {
+    const d = decideAnswer("א [7].", sent);
+    expect(d.outcome).toBe("uncited");
+    expect(d.sources).toEqual([]);
+  });
+
+  it("returns a refusal with no sources", () => {
+    const d = decideAnswer(`${REFUSAL_SENTENCE} [1]`, sent);
+    expect(d).toEqual({ outcome: "refused", answer: REFUSAL_SENTENCE, sources: [], cited: false });
+  });
+});
+
+describe("normalizeMarkdownLinks", () => {
+  it("turns [url](url) into the bare URL and keeps the citation", () => {
+    expect(
+      normalizeMarkdownLinks(
+        "גש לקישור: [https://computing.tau.ac.il/Cookies](https://computing.tau.ac.il/Cookies) [1][2]"
+      )
+    ).toBe("גש לקישור: https://computing.tau.ac.il/Cookies [1][2]");
+  });
+
+  it("turns [text](url) into 'text (url)'", () => {
+    expect(normalizeMarkdownLinks("ראו [המדריך](https://a.example/guide) [1].")).toBe(
+      "ראו המדריך (https://a.example/guide) [1]."
+    );
+  });
+
+  it("leaves citations and other brackets alone", () => {
+    expect(normalizeMarkdownLinks("לחצו על [שמירה] [1] (ואז OK).")).toBe("לחצו על [שמירה] [1] (ואז OK).");
+  });
+
+  it("is applied before citations are processed", () => {
+    const d = decideAnswer("המדריך: [https://a.example/x](https://a.example/x) [1]", ["page-1"]);
+    expect(d.answer).toBe("המדריך: https://a.example/x [1]");
+    expect(d.sources).toEqual(["page-1"]);
   });
 });

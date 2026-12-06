@@ -1,12 +1,14 @@
 /**
  * Re-index a document into doc_chunks after save.
- * Skips work when content_hash is unchanged from existing chunks.
+ * Skips work when the chunks were built from the same content by the same
+ * chunker version (doc_chunks.content_hash = chunkIndexHash).
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { embedTexts, EMBED_MAX_BATCH } from "./embedCore.js";
 import {
-  chunkPlainText,
+  chunkDocument,
+  chunkIndexHash,
   documentContentHash,
   htmlToPlainText,
 } from "./docPlainText.js";
@@ -18,6 +20,7 @@ export async function reindexDocument(
   body: string
 ): Promise<{ chunkCount: number; skipped: boolean }> {
   const hash = documentContentHash(title, body);
+  const indexHash = chunkIndexHash(title, body);
 
   const { data: existing, error: existingErr } = await client
     .from("doc_chunks")
@@ -30,7 +33,7 @@ export async function reindexDocument(
   if (
     existing &&
     existing.length > 0 &&
-    existing[0]!.content_hash === hash
+    existing[0]!.content_hash === indexHash
   ) {
     return { chunkCount: 0, skipped: true };
   }
@@ -42,19 +45,8 @@ export async function reindexDocument(
     .eq("document_id", documentId);
   if (delErr) throw new Error(delErr.message);
 
-  const plain = htmlToPlainText(body);
-  const titled = plain
-    ? `${title.trim()}\n\n${plain}`
-    : title.trim();
-  let chunks = chunkPlainText(titled);
-  if (chunks.length === 0) {
-    // Title-only fallback so empty bodies are still searchable by title.
-    if (title.trim()) {
-      chunks = [title.trim()];
-    } else {
-      return { chunkCount: 0, skipped: false };
-    }
-  }
+  const chunks = chunkDocument(title, htmlToPlainText(body));
+  if (chunks.length === 0) return { chunkCount: 0, skipped: false };
 
   const rows: Array<{
     document_id: string;
@@ -72,7 +64,7 @@ export async function reindexDocument(
         document_id: documentId,
         chunk_index: i + j,
         content: batch[j]!,
-        content_hash: hash,
+        content_hash: indexHash,
         embedding: embeddings[j]!,
       });
     }
@@ -81,11 +73,14 @@ export async function reindexDocument(
   const { error: insertErr } = await client.from("doc_chunks").insert(rows);
   if (insertErr) throw new Error(insertErr.message);
 
-  // Persist document content_hash for UI / future checks.
+  // Persist document content_hash for UI / future checks. Only when it
+  // changed: any update fires the updated_at trigger, and indexing must not
+  // move a page's "last edited" date (e.g. one kept from a OneNote import).
   const { error: updateErr } = await client
     .from("documents")
     .update({ content_hash: hash })
-    .eq("id", documentId);
+    .eq("id", documentId)
+    .or(`content_hash.is.null,content_hash.neq.${hash}`);
   if (updateErr) throw new Error(updateErr.message);
 
   return { chunkCount: rows.length, skipped: false };

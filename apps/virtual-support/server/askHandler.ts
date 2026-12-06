@@ -8,7 +8,7 @@ import { runChat, type TaskId } from "@workspace/ai-client/server";
 import { createVsServiceClient } from "./vsSupabase.js";
 import { EMBED_MODEL, embedTexts } from "./embedCore.js";
 import { estimateCostUsd, type ModelUsage } from "./pricing.js";
-import { htmlToPlainText } from "./docPlainText.js";
+import { htmlToPlainText, stripChunkTitle } from "./docPlainText.js";
 import {
   buildContext,
   extractKeywordTerms,
@@ -18,8 +18,7 @@ import {
   type RankedPage,
 } from "./askRetrieval.js";
 import {
-  isRefusal,
-  processCitations,
+  decideAnswer,
   REFUSAL_SENTENCE,
   stripCitationMarkers,
 } from "./askCitations.js";
@@ -44,8 +43,8 @@ export type AskResult = {
   /**
    * true → answer has validated inline citations and sources are exactly the
    * cited pages (sources[0] = first cited, opened automatically by the UI).
-   * false → refusal, no match, or the model did not cite (sources = all pages
-   * sent, as a fallback; nothing opens automatically).
+   * false → refusal, no match, or the model did not cite (the answer is then
+   * the not-covered sentence). sources is always empty in these cases.
    */
   cited: boolean;
   /** ask_log row id, for 👍/👎. Missing when logging is off or failed. */
@@ -75,7 +74,7 @@ const REWRITE_TASK: TaskId = "virtual-support.rewrite-followup";
  * Stored on every ask_log row. Bump when the prompt, models or retrieval
  * settings change, so logs/evals can be compared before vs after.
  */
-export const PIPELINE_VERSION = "stage3-2026-11-05";
+export const PIPELINE_VERSION = "stage3-2026-12-02-what-is";
 
 const NO_MATCH_ANSWER =
   "לא מצאתי מידע רלוונטי במאגר המסמכים לשאלה הזו. נסו לנסח מחדש, או בדקו שמסמך מתאים קיים במערכת.";
@@ -84,6 +83,7 @@ const SYSTEM_PROMPT = `אתה עוזר ידע של מחלקת התמיכה הט�
 ענה בעברית, בבהירות ובקיצור.
 הסתמך רק על המסמכים שסופקו בהקשר. המסמכים ממוספרים: [מסמך 1], [מסמך 2] וכן הלאה.
 כשהתשובה היא הליך או רשימת שלבים, צטט את השלבים כפי שהם מופיעים במסמך, בסדרם המקורי, בלי לקצר או לשנות ניסוח.
+קישורים במסמכים מופיעים בסוגריים אחרי הטקסט שלהם, למשל: מצורף קישור למדריך (https://...). כשמסמך מפנה לקישור שקשור לשאלה — למשל מדריך לביצוע הפעולה — כתוב בתשובה את הכתובת המלאה בדיוק כפי שהיא מופיעה במסמך, עם ציטוט. כתוב את הכתובת כטקסט רגיל בלבד — בלי סוגריים מרובעים ובלי תחביר Markdown כמו [טקסט](כתובת). אל תמציא קישורים ואל תשנה אותם.
 
 ציטוטים — חובה:
 - בסוף כל משפט ובסוף כל שלב, כתוב בסוגריים מרובעים את מספר המסמך שממנו נלקח המידע, למשל: [1]
@@ -96,6 +96,7 @@ const SYSTEM_PROMPT = `אתה עוזר ידע של מחלקת התמיכה הט�
 - פרט בשאלה שלא מופיע במסמך אינו סיבה לסרב: ענה על מה שהמסמך מכסה עם ציטוטים, והוסף בסוף משפט אחד שמציין מה בדיוק לא מופיע במסמכים. אל תמציא את החלק החסר.
 - הוסף משפט כזה רק על פרט שהמשתמש שאל עליו. אל תוסיף הערות על מקרים שהמשתמש לא שאל עליהם.
 - מערכת או תוכנה אחרת מזו שבמסמך אינה פרט קטן: אל תעביר הליך ממערכת אחת לאחרת.
+- אם השאלה היא "מה זה", "מה המשמעות" או "למה" (למשל על שגיאה או הודעה), ומסמך עוסק באותו נושא בדיוק אבל מסביר רק מה לעשות — אל תסרב: כתוב מה שהמסמך אומר על הנושא, עם ציטוטים, והוסף משפט אחד שמציין שהמסמכים אינם מסבירים את המשמעות עצמה. אל תוסיף הסבר משלך.
 - סרב רק אם אף מסמך אינו מסביר את הפעולה או הנושא של השאלה. במקרה זה ענה במשפט הבא בלבד, בלי ציטוטים ובלי להמציא:
 ${REFUSAL_SENTENCE}`;
 
@@ -312,7 +313,8 @@ async function searchAndHydrate(
       ...rankedPage,
       title: (doc.title as string) || "ללא כותרת",
       folderName: folderId ? folderNameById.get(folderId) ?? null : null,
-      text: htmlToPlainText((doc.body as string) ?? ""),
+      // Keep link addresses so the model can give them to the user.
+      text: htmlToPlainText((doc.body as string) ?? "", { keepLinks: true }),
     });
   }
 
@@ -338,6 +340,11 @@ export type AskDetails = {
   pagesSent: PageSent[];
   /** Best chunk similarity among all search hits (even ones below the bar). */
   bestSimilarity: number | null;
+  /**
+   * The model's own reply when the user was shown something else (an uncited
+   * answer replaced by the not-covered sentence). Logged so it can be reviewed.
+   */
+  modelAnswer?: string;
 };
 
 function normalizeQuestion(question: string | undefined): string {
@@ -383,7 +390,8 @@ export async function askDetailed(
     documentId: page.documentId,
     title: page.title,
     folderName: page.folderName,
-    excerpt: page.bestHit.content.slice(0, 400),
+    // A page's first chunk starts with its title; the source card already shows it.
+    excerpt: stripChunkTitle(page.bestHit.content, page.title).slice(0, 400),
     similarity: page.bestSimilarity,
   }));
   const pagesSent: PageSent[] = sentPages.map((page) => ({
@@ -404,36 +412,18 @@ export async function askDetailed(
     )
   );
 
-  if (isRefusal(raw)) {
-    return {
-      ...base,
-      pagesSent,
-      outcome: "refused",
-      result: { answer: stripCitationMarkers(raw), sources: [], cited: false },
-    };
-  }
-
-  const { text, order } = processCitations(raw, sources.length);
-  if (order.length === 0) {
-    // Model answered without citing: keep the sent pages as a fallback list.
+  // Sources shown are only the pages cited in the answer; an answer with no
+  // valid citation becomes the not-covered sentence with no sources.
+  const decision = decideAnswer(raw, sources);
+  if (decision.outcome === "uncited") {
     console.warn(JSON.stringify({ event: "vs_answer_uncited" }));
-    return {
-      ...base,
-      pagesSent,
-      outcome: "uncited",
-      result: { answer: text, sources, cited: false },
-    };
   }
-
   return {
     ...base,
     pagesSent,
-    outcome: "answered",
-    result: {
-      answer: text,
-      sources: order.map((n) => sources[n - 1]!),
-      cited: true,
-    },
+    outcome: decision.outcome,
+    modelAnswer: decision.modelAnswer,
+    result: { answer: decision.answer, sources: decision.sources, cited: decision.cited },
   };
 }
 
@@ -470,7 +460,9 @@ function detailsToLogRow(details: AskDetails): LogRow {
     question: details.question,
     searchQuery: details.searchQuery,
     outcome: details.outcome,
-    answer: details.result.answer,
+    // For "uncited" rows this is what the model wrote; the user saw the
+    // not-covered sentence instead.
+    answer: details.modelAnswer ?? details.result.answer,
     pagesSent: details.pagesSent,
     citedDocumentIds: details.result.cited
       ? details.result.sources.map((s) => s.documentId)

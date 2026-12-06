@@ -11,6 +11,8 @@ import { useIsAdmin } from "./lib/metricsClient";
 import { DocEditor } from "./components/DocEditor";
 import { DocView } from "./components/DocView";
 import { DocumentsSidebar } from "./components/DocumentsSidebar";
+import { ExportDialog } from "./components/ExportDialog";
+import { ImportDialog } from "./components/ImportDialog";
 import { isDataConfigured } from "./lib/config";
 import {
   createDocument,
@@ -40,8 +42,12 @@ export default function App() {
   const [documents, setDocuments] = useState<Document[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [viewerOpen, setViewerOpen] = useState(false);
+  /** Document panel covers the chat; מקורות stays. */
+  const [viewerExpanded, setViewerExpanded] = useState(false);
   const [editMode, setEditMode] = useState<EditMode>(null);
   const [newFolderId, setNewFolderId] = useState<string | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -193,9 +199,14 @@ export default function App() {
 
   const closeViewer = useCallback(() => {
     setViewerOpen(false);
+    setViewerExpanded(false);
     setEditMode(null);
     setNewFolderId(null);
     setError(null);
+  }, []);
+
+  const toggleViewerExpanded = useCallback(() => {
+    setViewerExpanded((prev) => !prev);
   }, []);
 
   const handleAddFolder = useCallback(async (name: string) => {
@@ -309,13 +320,13 @@ export default function App() {
     <PageLayout
       toolName="Virtual Support"
       toolDescription="Organization knowledge base and grounded Q&A"
-      toolNameHe="מדריכים - Virtual TAU"
+      toolNameHe="מאגר ידע - Virtual TAU"
       toolDescriptionHe="צ׳אט-בוט המבוסס על מאגר הידע הארגוני לתמיכה טכנית"
       maxWidth="full"
       padded={false}
       locale="he"
     >
-      <div className="flex h-[calc(100vh-3.5rem)] flex-col overflow-hidden bg-[#f8f9fa]">
+      <div className="flex h-[calc(100vh-3rem)] flex-col overflow-hidden bg-[#f8f9fa]">
         {!isDataConfigured ? (
           <div
             dir="rtl"
@@ -398,18 +409,36 @@ export default function App() {
                 onAddFolder={handleAddFolder}
                 onRenameFolder={(id, name) => void handleRenameFolder(id, name)}
                 onDeleteFolder={(id) => void handleDeleteFolder(id)}
+                onImport={() => setImportOpen(true)}
+                onExport={() => setExportOpen(true)}
               />
 
-              {/* flex-1 (not fixed 50%) so 25%+25%+gaps do not clip the outer left margin */}
-              <main className="order-first h-full min-h-0 min-w-0 flex-1 overflow-hidden md:order-none">
+              {/* Kept mounted while expanded so the chat is not lost. */}
+              <main
+                className={`order-first h-full min-h-0 min-w-0 flex-1 overflow-hidden md:order-none ${
+                  showViewer && viewerExpanded ? "hidden" : ""
+                }`}
+              >
                 <AskPage
                   onOpenDocument={(id, opts) => void openFromChat(id, opts)}
                 />
               </main>
 
               {showViewer ? (
-                <section className="flex h-full min-h-0 w-full shrink-0 flex-col overflow-hidden rounded-[1.5rem] bg-white ring-1 ring-black/5 md:w-[25%] md:max-w-[25%] md:flex-none">
-                  <div className="min-h-0 flex-1 overflow-y-auto">
+                <section
+                  className={`flex h-full min-h-0 w-full flex-col overflow-hidden rounded-[1.5rem] bg-white ring-1 ring-black/5 ${
+                    viewerExpanded
+                      ? "min-w-0 flex-1"
+                      : "shrink-0 md:w-[25%] md:max-w-[25%] md:flex-none"
+                  }`}
+                >
+                  <div
+                    className={`min-h-0 flex-1 ${
+                      editMode !== null
+                        ? "flex flex-col overflow-hidden"
+                        : "overflow-y-auto"
+                    }`}
+                  >
                     {editMode !== null ? (
                       <DocEditor
                         initial={editingDoc}
@@ -422,17 +451,27 @@ export default function App() {
                         busy={saving}
                         deleting={deleting}
                         error={error}
+                        expanded={viewerExpanded}
+                        onToggleExpand={toggleViewerExpanded}
                         onSave={handleSave}
                         onDelete={
                           editMode !== "new"
                             ? () => void handleDelete()
                             : undefined
                         }
+                        onImport={
+                          editMode === "new"
+                            ? () => setImportOpen(true)
+                            : undefined
+                        }
                         onCancel={() => {
                           setEditMode(null);
                           setNewFolderId(null);
                           setError(null);
-                          if (!selectedId) setViewerOpen(false);
+                          if (!selectedId) {
+                            setViewerOpen(false);
+                            setViewerExpanded(false);
+                          }
                         }}
                       />
                     ) : (
@@ -442,9 +481,11 @@ export default function App() {
                         loading={loading}
                         justSaved={selectedId !== null && savedNoticeId === selectedId}
                         indexStatus={selectedId ? indexStatus[selectedId] : undefined}
+                        expanded={viewerExpanded}
                         onRetryIndex={() => {
                           if (selectedId) void runIndexing(selectedId);
                         }}
+                        onToggleExpand={toggleViewerExpanded}
                         onClose={closeViewer}
                         onEdit={() => {
                           if (selectedId) setEditMode(selectedId);
@@ -458,6 +499,21 @@ export default function App() {
           </div>
         )}
       </div>
+      {importOpen ? (
+        <ImportDialog
+          folders={folders}
+          documents={documents}
+          onClose={() => setImportOpen(false)}
+          onImported={refresh}
+        />
+      ) : null}
+      {exportOpen ? (
+        <ExportDialog
+          folders={folders}
+          documents={documents}
+          onClose={() => setExportOpen(false)}
+        />
+      ) : null}
     </PageLayout>
   );
 }

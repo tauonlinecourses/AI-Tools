@@ -1,6 +1,7 @@
 import { Spinner } from "@workspace/ui";
 import type { Document, Folder, IndexStatus } from "../lib/types";
 import { DocBody } from "./DocBody";
+import { ViewerExpandButton } from "./ViewerExpandButton";
 
 const lastEditFormat = new Intl.DateTimeFormat("he-IL", {
   dateStyle: "medium",
@@ -21,6 +22,8 @@ interface DocViewProps {
   /** Background search indexing of this page; undefined = up to date. */
   indexStatus?: IndexStatus;
   onRetryIndex?: () => void;
+  expanded?: boolean;
+  onToggleExpand?: () => void;
   onClose?: () => void;
   onEdit: () => void;
 }
@@ -71,6 +74,8 @@ export function DocView({
   justSaved,
   indexStatus,
   onRetryIndex,
+  expanded = false,
+  onToggleExpand,
   onClose,
   onEdit,
 }: DocViewProps) {
@@ -101,7 +106,7 @@ export function DocView({
   return (
     <div dir="rtl" className="flex flex-col">
       {/* Sticks to the top of the column's scroll container (App.tsx). */}
-      <header className="sticky top-0 z-10 flex items-center gap-2 border-b border-surface-200 bg-white px-4 pb-3 pt-4 sm:px-5 sm:pt-5">
+      <header className="sticky top-0 z-10 flex items-start gap-2 border-b border-surface-200 bg-white px-4 pb-3 pt-4 sm:px-5 sm:pt-5">
         <div className="min-w-0 flex-1">
           {folder ? (
             <p className="mb-1 text-xs font-medium text-surface-500">
@@ -144,6 +149,12 @@ export function DocView({
             <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
           </svg>
         </button>
+        {onToggleExpand ? (
+          <ViewerExpandButton
+            expanded={expanded}
+            onToggle={onToggleExpand}
+          />
+        ) : null}
         {/* Last in RTL flex = visual left edge of the column */}
         {onClose ? (
           <button

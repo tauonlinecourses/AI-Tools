@@ -118,6 +118,8 @@ export async function createDocument(input: {
   title: string;
   body: string;
   folderId?: string | null;
+  /** ISO date to keep as "last edited" (imports); default now. */
+  updatedAt?: string;
 }): Promise<Document> {
   const res = await vsData<{ ok: boolean; document: DocumentRow }>(
     "createDocument",

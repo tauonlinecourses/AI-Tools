@@ -60,7 +60,7 @@ export const toolCopy: Record<
     description: "ריכוז השאלות הטכניות של התלמידים מכלל הקורסים של האוניברסיטה בקמפוס IL",
   },
   "virtual-support": {
-    name:        "מדריכים - Virtual TAU",
+    name:        "מאגר ידע - Virtual TAU",
     description: "צ׳אט-בוט המבוסס על מאגר הידע הארגוני לתמיכה טכנית",
   },
   "dictionary-tool": {

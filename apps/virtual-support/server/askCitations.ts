@@ -82,3 +82,61 @@ export function processCitations(
 
   return { text, order };
 }
+
+/**
+ * Rewrite Markdown links the model sometimes writes into plain text, since the
+ * answer is shown as plain text: "[url](url)" → "url", "[text](url)" →
+ * "text (url)". Citation markers like "[1]" are not followed by "(", so they
+ * are untouched.
+ */
+export function normalizeMarkdownLinks(text: string): string {
+  return text.replace(
+    /\[([^\]\n]+)\]\((https?:\/\/[^\s()]+(?:\([^\s()]*\)[^\s()]*)*)\)/g,
+    (_m, label: string, url: string) => {
+      const l = label.trim();
+      return l === url || /^https?:\/\//i.test(l) ? url : `${l} (${url})`;
+    }
+  );
+}
+
+export type AnswerDecision<S> = {
+  outcome: "answered" | "refused" | "uncited";
+  /** Text shown to the user. */
+  answer: string;
+  /** Exactly the pages cited in `answer`, in [1], [2] … order. Never others. */
+  sources: S[];
+  cited: boolean;
+  /** The model's own text when the user is shown something else (uncited). */
+  modelAnswer?: string;
+};
+
+/**
+ * Turn the model's raw reply into what the user sees.
+ *   - refusal → refusal sentence, no sources;
+ *   - no valid [n] marker → nothing is tied to a page, so the user gets the
+ *     not-covered (refusal) sentence and no sources;
+ *   - otherwise → renumbered answer, sources = the cited pages only.
+ * `sent` are the pages in the context, in [מסמך n] order.
+ */
+export function decideAnswer<S>(modelText: string, sent: S[]): AnswerDecision<S> {
+  const raw = normalizeMarkdownLinks(modelText);
+  if (isRefusal(raw)) {
+    return { outcome: "refused", answer: stripCitationMarkers(raw), sources: [], cited: false };
+  }
+  const { text, order } = processCitations(raw, sent.length);
+  if (order.length === 0) {
+    return {
+      outcome: "uncited",
+      answer: REFUSAL_SENTENCE,
+      sources: [],
+      cited: false,
+      modelAnswer: text,
+    };
+  }
+  return {
+    outcome: "answered",
+    answer: text,
+    sources: order.map((n) => sent[n - 1]!),
+    cited: true,
+  };
+}

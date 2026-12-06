@@ -66,7 +66,7 @@ flowchart LR
 - **AI tools today:** tau-support, video-curator, virtual-support, drupal-tool (Page QA, through the hub route `api/drupal-qa.ts`), plus the tool-starter template. Embeddings are shared from `@workspace/ai-client/server`.
 - **Local dev:** `vite dev` runs each app's real `api/*.ts` handlers through `packages/dev-api`.
 
-See [`agents/workspace/ai-api-flow.md`](agents/workspace/ai-api-flow.md) for the architecture, tests and how to add a task. [`agents/workspace/secure-ai-client.md`](agents/workspace/secure-ai-client.md) is an archived historical migration guide.
+See [`agents/workspace/ai-api-flow.md`](agents/workspace/ai-api-flow.md) for the architecture, tests and how to add a task, and [`agents/workspace/06-packages-ai-client.md`](agents/workspace/06-packages-ai-client.md) for the package layout. [`agents/workspace/secure-ai-client.md`](agents/workspace/secure-ai-client.md) is an archived historical migration guide.
 
 ## Tech stack
 

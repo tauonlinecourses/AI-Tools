@@ -28,6 +28,7 @@ export type AskSource = {
 export type AskResult = {
   /** `[n]` markers in the answer refer to sources[n - 1]. */
   answer: string;
+  /** Only the pages cited in the answer; empty when nothing is cited. */
   sources: AskSource[];
   /** true → sources are exactly the cited pages; sources[0] opens automatically. */
   cited: boolean;

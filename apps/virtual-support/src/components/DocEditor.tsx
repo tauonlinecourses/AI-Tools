@@ -5,6 +5,8 @@ import {
   useState,
   type ClipboardEvent,
   type FormEvent,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
 } from "react";
 import { Button, Input, Spinner } from "@workspace/ui";
 import {
@@ -13,8 +15,71 @@ import {
   editorHtmlToBody,
   sanitizeDocHtml,
 } from "../lib/docHtml";
-import { uploadPastedImage } from "../lib/docImages";
+import { uploadDataImages, uploadPastedImage } from "../lib/docImages";
 import type { Document, Folder } from "../lib/types";
+import { ViewerExpandButton } from "./ViewerExpandButton";
+
+type FormatCommand =
+  | "bold"
+  | "italic"
+  | "underline"
+  | "insertUnorderedList"
+  | "insertOrderedList"
+  | "formatBlock"
+  | "createLink"
+  | "unlink";
+
+type EditorMarks = {
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  ul: boolean;
+  ol: boolean;
+  block: "p" | "h1" | "h2" | "h3" | "h4" | "";
+};
+
+const EMPTY_MARKS: EditorMarks = {
+  bold: false,
+  italic: false,
+  underline: false,
+  ul: false,
+  ol: false,
+  block: "",
+};
+
+function ToolbarBtn({
+  label,
+  title,
+  active,
+  disabled,
+  onMouseDown,
+  children,
+}: {
+  label?: string;
+  title: string;
+  active?: boolean;
+  disabled?: boolean;
+  onMouseDown: (e: ReactMouseEvent<HTMLButtonElement>) => void;
+  children?: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-label={title}
+      aria-pressed={active}
+      disabled={disabled}
+      onMouseDown={onMouseDown}
+      className={`inline-flex h-8 min-w-8 items-center justify-center rounded-md px-2 text-sm font-medium transition-colors disabled:opacity-40 ${
+        active
+          ? "bg-[#80397B]/15 text-[#80397B]"
+          : "text-surface-700 hover:bg-surface-100"
+      }`}
+    >
+      {children ?? label}
+    </button>
+  );
+}
 
 interface DocEditorProps {
   initial: Document | null;
@@ -23,6 +88,8 @@ interface DocEditorProps {
   busy?: boolean;
   deleting?: boolean;
   error?: string | null;
+  expanded?: boolean;
+  onToggleExpand?: () => void;
   onSave: (input: {
     title: string;
     body: string;
@@ -31,25 +98,8 @@ interface DocEditorProps {
   onCancel: () => void;
   /** Shown only when editing an existing document. */
   onDelete?: () => void;
-}
-
-function dataUrlToBlob(dataUrl: string): Blob | null {
-  const match = /^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i.exec(
-    dataUrl.trim()
-  );
-  if (!match) return null;
-  const mime = match[1]!.toLowerCase();
-  const b64 = match[2]!;
-  try {
-    const binary = atob(b64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i += 1) {
-      bytes[i] = binary.charCodeAt(i);
-    }
-    return new Blob([bytes], { type: mime });
-  } catch {
-    return null;
-  }
+  /** Opens the OneNote (Word export) import dialog. Shown on new-page only. */
+  onImport?: () => void;
 }
 
 function extractImageBlob(data: DataTransfer | null): Blob | null {
@@ -80,28 +130,6 @@ function extractImageBlob(data: DataTransfer | null): Blob | null {
   return null;
 }
 
-async function replaceDataImagesWithUploads(html: string): Promise<string> {
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(`<div>${html}</div>`, "text/html");
-  const root = doc.body.firstElementChild;
-  if (!root) return html;
-
-  const imgs = Array.from(root.querySelectorAll("img"));
-  for (const img of imgs) {
-    const src = img.getAttribute("src") ?? "";
-    if (!src.startsWith("data:image/")) continue;
-    const blob = dataUrlToBlob(src);
-    if (!blob) continue;
-    const result = await uploadPastedImage(blob);
-    if (result.ok && result.publicUrl) {
-      img.setAttribute("src", result.publicUrl);
-    } else {
-      img.remove();
-    }
-  }
-  return root.innerHTML;
-}
-
 export function DocEditor({
   initial,
   folders,
@@ -109,9 +137,12 @@ export function DocEditor({
   busy,
   deleting,
   error,
+  expanded = false,
+  onToggleExpand,
   onSave,
   onCancel,
   onDelete,
+  onImport,
 }: DocEditorProps) {
   const [title, setTitle] = useState(initial?.title ?? "");
   const [folderId, setFolderId] = useState<string | null>(
@@ -119,6 +150,7 @@ export function DocEditor({
   );
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [marks, setMarks] = useState<EditorMarks>(EMPTY_MARKS);
   const editorRef = useRef<HTMLDivElement | null>(null);
   const initialIdRef = useRef<string | null | undefined>(undefined);
 
@@ -133,6 +165,94 @@ export function DocEditor({
       editorRef.current.innerHTML = bodyToEditorHtml(initial?.body ?? "");
     }
   }, [initial?.id, initial?.title, initial?.body, initial?.folderId, initialFolderId]);
+
+  const refreshMarks = useCallback(() => {
+    const el = editorRef.current;
+    if (!el) {
+      setMarks(EMPTY_MARKS);
+      return;
+    }
+    const sel = document.getSelection();
+    if (!sel || sel.rangeCount === 0 || !el.contains(sel.anchorNode)) {
+      setMarks(EMPTY_MARKS);
+      return;
+    }
+    const blockRaw = (
+      document.queryCommandValue("formatBlock") || ""
+    ).toLowerCase();
+    const block: EditorMarks["block"] =
+      blockRaw === "h1" ||
+      blockRaw === "h2" ||
+      blockRaw === "h3" ||
+      blockRaw === "h4" ||
+      blockRaw === "p"
+        ? blockRaw
+        : blockRaw === "div" || blockRaw === ""
+          ? "p"
+          : "";
+    setMarks({
+      bold: document.queryCommandState("bold"),
+      italic: document.queryCommandState("italic"),
+      underline: document.queryCommandState("underline"),
+      ul: document.queryCommandState("insertUnorderedList"),
+      ol: document.queryCommandState("insertOrderedList"),
+      block,
+    });
+  }, []);
+
+  useEffect(() => {
+    function onSelChange() {
+      refreshMarks();
+    }
+    document.addEventListener("selectionchange", onSelChange);
+    return () => document.removeEventListener("selectionchange", onSelChange);
+  }, [refreshMarks]);
+
+  const runFormat = useCallback(
+    (command: FormatCommand, value?: string) => {
+      const el = editorRef.current;
+      if (!el || busy || uploading) return;
+      el.focus();
+      if (command === "createLink") {
+        const existing = document.queryCommandValue("createLink") || "";
+        const url = window.prompt("כתובת קישור (URL)", existing || "https://");
+        if (url === null) return;
+        const trimmed = url.trim();
+        if (!trimmed) {
+          document.execCommand("unlink");
+        } else {
+          const href = /^https?:\/\//i.test(trimmed)
+            ? trimmed
+            : `https://${trimmed}`;
+          document.execCommand("createLink", false, href);
+          // Open external links in a new tab after save/display sanitize too.
+          const sel = document.getSelection();
+          const node = sel?.anchorNode?.parentElement?.closest("a");
+          if (node) {
+            node.setAttribute("target", "_blank");
+            node.setAttribute("rel", "noopener noreferrer");
+          }
+        }
+      } else if (command === "formatBlock") {
+        const tag = (value ?? "p").replace(/[<>]/g, "");
+        document.execCommand("formatBlock", false, `<${tag}>`);
+      } else {
+        document.execCommand(command, false, value);
+      }
+      refreshMarks();
+    },
+    [busy, uploading, refreshMarks]
+  );
+
+  /** Keep selection when clicking toolbar (don't steal focus before command). */
+  const onToolbarMouseDown = useCallback(
+    (command: FormatCommand, value?: string) =>
+      (e: ReactMouseEvent<HTMLButtonElement>) => {
+        e.preventDefault();
+        runFormat(command, value);
+      },
+    [runFormat]
+  );
 
   const insertHtmlAtCursor = useCallback((html: string) => {
     const el = editorRef.current;
@@ -194,7 +314,7 @@ export function DocEditor({
         void (async () => {
           try {
             let cleaned = sanitizeDocHtml(html, { collapseWhitespace: true });
-            cleaned = await replaceDataImagesWithUploads(cleaned);
+            cleaned = (await uploadDataImages(cleaned)).html;
             if (!cleaned.trim() && plain.trim()) {
               cleaned = sanitizeDocHtml(
                 plain
@@ -246,12 +366,19 @@ export function DocEditor({
   );
 
   return (
-    <div dir="rtl" className="flex flex-col gap-4 p-4 sm:p-6">
-      <header className="flex flex-wrap items-center justify-between gap-2">
+    <div dir="rtl" className="flex h-full min-h-0 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden p-4 sm:p-6">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold text-surface-900">
           {initial ? "עריכת מסמך" : "מסמך חדש"}
         </h2>
         <div className="flex flex-wrap items-center gap-2">
+          {onToggleExpand ? (
+            <ViewerExpandButton
+              expanded={expanded}
+              onToggle={onToggleExpand}
+            />
+          ) : null}
           {initial && onDelete ? (
             <button
               type="button"
@@ -301,15 +428,17 @@ export function DocEditor({
         </div>
       </header>
 
-      <Input
-        label="כותרת"
-        value={title}
-        onChange={(e) => setTitle(e.target.value)}
-        placeholder="לדוגמה: איפוס סיסמה"
-        disabled={busy}
-      />
+      <div className="shrink-0">
+        <Input
+          label="כותרת"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="לדוגמה: איפוס סיסמה"
+          disabled={busy}
+        />
+      </div>
 
-      <div className="flex flex-col gap-1.5">
+      <div className="flex shrink-0 flex-col gap-1.5">
         <label className="text-sm font-medium text-surface-800">תיקייה</label>
         <select
           dir="rtl"
@@ -329,35 +458,186 @@ export function DocEditor({
         </select>
       </div>
 
-      <div className="flex flex-col gap-1.5">
-        <label className="text-sm font-medium text-surface-800">
+      <div className="flex min-h-0 flex-1 flex-col gap-1.5">
+        <label className="shrink-0 text-sm font-medium text-surface-800">
           תוכן המסמך
         </label>
-        <div
-          ref={editorRef}
-          role="textbox"
-          aria-multiline
-          aria-label="תוכן המסמך"
-          contentEditable={!busy && !uploading}
-          suppressContentEditableWarning
-          dir="rtl"
-          onPaste={handlePaste}
-          onInput={onEditorInput}
-          className={`min-h-[16rem] w-full rounded-control border border-surface-200 bg-white px-3 py-2 shadow-sm outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-100 overflow-x-hidden ${DOC_BODY_CLASS}`}
-        />
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-control border border-surface-200 bg-white shadow-sm">
+          <div
+            role="toolbar"
+            aria-label="עיצוב טקסט"
+            className="flex shrink-0 flex-wrap items-center gap-0.5 border-b border-surface-200 bg-surface-50 px-1.5 py-1"
+          >
+            <ToolbarBtn
+              title="מודגש"
+              active={marks.bold}
+              disabled={busy || uploading}
+              onMouseDown={onToolbarMouseDown("bold")}
+            >
+              <span className="font-bold">B</span>
+            </ToolbarBtn>
+            <ToolbarBtn
+              title="נטוי"
+              active={marks.italic}
+              disabled={busy || uploading}
+              onMouseDown={onToolbarMouseDown("italic")}
+            >
+              <span className="italic">I</span>
+            </ToolbarBtn>
+            <ToolbarBtn
+              title="קו תחתון"
+              active={marks.underline}
+              disabled={busy || uploading}
+              onMouseDown={onToolbarMouseDown("underline")}
+            >
+              <span className="underline">U</span>
+            </ToolbarBtn>
+            <span className="mx-1 h-5 w-px bg-surface-200" aria-hidden />
+            <ToolbarBtn
+              title="H1"
+              active={marks.block === "h1"}
+              disabled={busy || uploading}
+              onMouseDown={onToolbarMouseDown("formatBlock", "h1")}
+              label="H1"
+            />
+            <ToolbarBtn
+              title="H2"
+              active={marks.block === "h2"}
+              disabled={busy || uploading}
+              onMouseDown={onToolbarMouseDown("formatBlock", "h2")}
+              label="H2"
+            />
+            <ToolbarBtn
+              title="p"
+              active={marks.block === "p"}
+              disabled={busy || uploading}
+              onMouseDown={onToolbarMouseDown("formatBlock", "p")}
+              label="p"
+            />
+            <span className="mx-1 h-5 w-px bg-surface-200" aria-hidden />
+            <ToolbarBtn
+              title="רשימת תבליטים"
+              active={marks.ul}
+              disabled={busy || uploading}
+              onMouseDown={onToolbarMouseDown("insertUnorderedList")}
+            >
+              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+                <circle cx="5" cy="7" r="1.5" />
+                <circle cx="5" cy="12" r="1.5" />
+                <circle cx="5" cy="17" r="1.5" />
+                <rect x="9" y="6" width="11" height="2" rx="1" />
+                <rect x="9" y="11" width="11" height="2" rx="1" />
+                <rect x="9" y="16" width="11" height="2" rx="1" />
+              </svg>
+            </ToolbarBtn>
+            <ToolbarBtn
+              title="רשימה ממוספרת"
+              active={marks.ol}
+              disabled={busy || uploading}
+              onMouseDown={onToolbarMouseDown("insertOrderedList")}
+            >
+              <span className="text-[0.7rem] font-semibold leading-none tracking-tight">
+                123
+              </span>
+            </ToolbarBtn>
+            <span className="mx-1 h-5 w-px bg-surface-200" aria-hidden />
+            <ToolbarBtn
+              title="הוספת קישור"
+              disabled={busy || uploading}
+              onMouseDown={onToolbarMouseDown("createLink")}
+            >
+              <svg
+                className="h-4 w-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                aria-hidden
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"
+                />
+              </svg>
+            </ToolbarBtn>
+            <ToolbarBtn
+              title="הסרת קישור"
+              disabled={busy || uploading}
+              onMouseDown={onToolbarMouseDown("unlink")}
+            >
+              <svg
+                className="h-4 w-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                aria-hidden
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101"
+                />
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M10.172 13.828a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"
+                />
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M4 4l16 16"
+                />
+              </svg>
+            </ToolbarBtn>
+          </div>
+          <div className="relative min-h-0 flex-1">
+            <div
+              ref={editorRef}
+              role="textbox"
+              aria-multiline
+              aria-label="תוכן המסמך"
+              contentEditable={!busy && !uploading}
+              suppressContentEditableWarning
+              dir="rtl"
+              onPaste={handlePaste}
+              onInput={(e) => {
+                onEditorInput(e);
+                refreshMarks();
+              }}
+              onKeyUp={refreshMarks}
+              onMouseUp={refreshMarks}
+              className={`absolute inset-0 overflow-x-hidden overflow-y-auto px-3 py-2 outline-none ring-0 ring-offset-0 focus:outline-none focus:ring-0 focus:ring-offset-0 focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 ${DOC_BODY_CLASS}`}
+            />
+          </div>
+        </div>
         {uploading ? (
-          <p className="inline-flex items-center gap-2 text-xs text-surface-600">
+          <p className="inline-flex shrink-0 items-center gap-2 text-xs text-surface-600">
             <Spinner size="sm" />
             מעבד הדבקה…
           </p>
         ) : null}
         {uploadError ? (
-          <p className="text-xs text-danger">{uploadError}</p>
+          <p className="shrink-0 text-xs text-danger">{uploadError}</p>
         ) : null}
-        {error ? <p className="text-xs text-danger">{error}</p> : null}
+        {error ? <p className="shrink-0 text-xs text-danger">{error}</p> : null}
+      </div>
       </div>
 
-      <div className="flex justify-end border-t border-surface-200 pt-4">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-surface-200 bg-white px-4 py-3 sm:px-6">
+        {!initial && onImport ? (
+          <button
+            type="button"
+            onClick={onImport}
+            disabled={busy || uploading}
+            className="inline-flex items-center rounded-control px-3 py-2 text-sm font-medium text-[#80397B] hover:bg-black/[0.03] disabled:opacity-50"
+          >
+            ייבוא מ-OneNote
+          </button>
+        ) : (
+          <span />
+        )}
         <Button
           variant="primary"
           size="sm"
