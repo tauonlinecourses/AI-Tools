@@ -53,7 +53,7 @@ Staff sign-in form (email + password via platform auth). Header block is **cente
 |---|---|---|
 | `/register`, `/en/register` | `RegisterPage` | Email + password + group select (excludes Admin). No display-name field. Creates pending user via `/api/register`, then signs in → pending gate. |
 | `/auth/forgot-password`, `/en/auth/forgot-password` | `ForgotPasswordPage` | Public email form → `resetPasswordForEmail` → neutral success message (no email enumeration). |
-| `/auth/set-password`, `/en/auth/set-password` | `SetPasswordPage` | Invite **or** recovery landing: session from invite/reset link → set new password → continue to hub. Recovery detected via `PASSWORD_RECOVERY` / `type=recovery` (copy switches to reset wording). No session: prompt to open the email/shared link; if URL has Auth `error` / `error_description` (e.g. `otp_expired`), show expired-link copy instead. |
+| `/auth/set-password`, `/en/auth/set-password` | `SetPasswordPage` | Invite **or** recovery landing: durable `?invite=` token is claimed via `/api/invite-claim` (fresh session until password set), or session from email invite/reset link → set new password → `complete` clears invite token → continue to hub. Recovery detected via `PASSWORD_RECOVERY` / `type=recovery` (copy switches to reset wording). No session: prompt to open the email/shared link; if URL has Auth `error` / `error_description` (e.g. `otp_expired`) or claim fails, show expired-link copy instead. |
 | `/auth/change-password`, `/en/auth/change-password` | `ChangePasswordPage` | Signed-in only (unsigned → hub home). Current + new + confirm; verifies current password then `updatePlatformPassword`. |
 | (hub when `accountStatus` is pending/rejected) | `AccountStatusPage` | Blocking message + sign out; no tools. |
 
@@ -104,7 +104,7 @@ Each modal still has its own open-state flag in `AdminPage` (not a single "activ
 | Capability | Behavior |
 |---|---|
 | Gate | Client: redirect/deny if not signed in, not approved, or not `isAdmin`. Server: `/api/admin` requires Bearer JWT + Admin group membership (service_role checks). |
-| Users tab | Table of Auth users (email, display name from email local-part, **status**, groups). Filter by group and status; sort by email or groups. **Create user** modal: step 1 email + groups + create; step 2 user properties + invite URL **Copy**, or **Send invite email** (mutually exclusive for the live token — email clears the copyable link). Pending: **Approve** / **Reject**. Approved: **Edit** groups. Every row (except self): **Remove** permanently deletes the Auth user (`removeUser`; confirm dialog; cannot remove your own account). |
+| Users tab | Table of Auth users (email, display name from email local-part, **status**, groups). Filter by group and status; sort by email or groups. **Create user** modal: step 1 email + groups + create; step 2 user properties + durable invite URL **Copy** (valid until password set), and optional **Send invite email** (email OTP is one-time; durable hub link is kept/rotated). Pending: **Approve** / **Reject**. Approved: **Edit** groups — if `passwordSet` is false, the edit modal also shows the durable invite link (creates one via `ensureInviteLink` when missing). Every row (except self): **Remove** permanently deletes the Auth user (`removeUser`; confirm dialog; cannot remove your own account). |
 | Groups tab | Table of groups (name, slug, tools, member count). Create / edit name, slug, description, and tool checkboxes (`createGroup` / `updateGroup`). Checkboxes are only `PLATFORM_TOOL_IDS` minus `tool-starter`. On update, the API **preserves** any existing `group_tools` rows whose `tool_id` is not in this branch’s `PLATFORM_TOOL_IDS` (unknown/WIP ids from other branches) so admin edits do not wipe them. **Edit members** opens checkboxes to set who belongs to that group (`setGroupMembers`). |
 | Docs tab | `ToolDocsTab` — tool documentation for admins. Switching to Docs updates the URL to `/admin/docs` (or `/en/admin/docs`); other tabs use `/admin` / `/en/admin`. |
 
@@ -118,7 +118,9 @@ Server-side data ops (service_role) live **outside `api/`** so Vercel does not t
 | `server/admin/groups.ts` | `listAdminGroups`, `createAdminGroup`, `updateAdminGroup` (tool-id normalization, unknown-tool preservation, slugify) |
 | `server/admin/membership.ts` | `setUserGroups`, `setGroupMembers` |
 | `server/admin/users.ts` | `listAdminUsers`, `approveUser`, `rejectUser`, `removeUser` |
-| `server/admin/invites.ts` | `inviteUser`, `sendInviteEmail` (action-link generation) |
+| `server/admin/invites.ts` | `inviteUser`, `sendInviteEmail` (durable hub invite links) |
+| `server/admin/inviteTokens.ts` | `assignInviteToken`, `claimInviteToken`, `markInvitePasswordSet`, `durableInviteLink`, `ensureUserInviteLink` |
+| `api/invite-claim.ts` | Public `claim` / `complete` for durable invite links |
 | `server/admin/profiles.ts` | `ensureProfileStatus` (shared by invites/users/register) |
 | `server/admin/hubOrigin.ts` | `isLocalHost`, `resolveInviteRedirectTo` (invite redirect allow-listing) |
 | `server/registerOps.ts` | `listPublicGroups`, `registerPendingUser` (used by `/api/register`) |

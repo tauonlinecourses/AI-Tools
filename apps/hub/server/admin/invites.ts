@@ -5,99 +5,20 @@ import {
   AuthError,
   createPlatformServiceClient as serviceClient,
 } from "@workspace/auth/server";
-import { isLocalHost, resolveInviteRedirectTo } from "./hubOrigin";
+import { resolveInviteRedirectTo } from "./hubOrigin";
+import {
+  assignInviteToken,
+  durableInviteLink,
+} from "./inviteTokens";
 import { setUserGroups } from "./membership";
 import { ensureProfileStatus } from "./profiles";
 import type { AdminUserRow } from "./types";
 import { listAdminUsers } from "./users";
 
-type GenerateLinkProperties = {
-  action_link?: string;
-  hashed_token?: string;
-  redirect_to?: string;
-};
-
 /**
- * Keep Supabase's official `action_link` token intact; only force live-hub
- * `redirect_to`. Rebuilding from `hashed_token` alone can produce
- * otp_expired / invalid links. Error redirects still land on whatever is set
- * as Auth Site URL in the dashboard (must be the prod hub, not localhost:3000).
+ * Create approved user + groups; returns a durable hub invite link that works
+ * until the user sets a password (not a one-time Supabase OTP URL).
  */
-function inviteActionLinkFromProperties(
-  properties: GenerateLinkProperties | null | undefined,
-  redirectTo: string
-): string | null {
-  const supabaseUrl = (
-    process.env.PLATFORM_SUPABASE_URL ||
-    process.env.VITE_PLATFORM_SUPABASE_URL ||
-    ""
-  )
-    .trim()
-    .replace(/\/$/, "");
-
-  const raw = properties?.action_link?.trim();
-  if (raw) {
-    try {
-      const url = new URL(raw);
-      // Official links can be rooted at Site URL (e.g. localhost:3000) — move
-      // verify onto the Supabase API host while keeping the same token params.
-      if (isLocalHost(url.hostname) && supabaseUrl) {
-        const token =
-          url.searchParams.get("token") ||
-          url.searchParams.get("token_hash") ||
-          properties?.hashed_token?.trim() ||
-          "";
-        const type = url.searchParams.get("type") || "invite";
-        if (!token) return null;
-        const fixed = new URL(`${supabaseUrl}/auth/v1/verify`);
-        if (url.searchParams.has("token_hash")) {
-          fixed.searchParams.set("token_hash", token);
-        } else {
-          fixed.searchParams.set("token", token);
-        }
-        fixed.searchParams.set("type", type);
-        fixed.searchParams.set("redirect_to", redirectTo);
-        return fixed.toString();
-      }
-
-      url.searchParams.set("redirect_to", redirectTo);
-      url.searchParams.delete("redirectTo");
-      return url.toString();
-    } catch {
-      return raw;
-    }
-  }
-
-  const token = properties?.hashed_token?.trim();
-  if (!token || !supabaseUrl) return null;
-  const url = new URL(`${supabaseUrl}/auth/v1/verify`);
-  url.searchParams.set("token", token);
-  url.searchParams.set("type", "invite");
-  url.searchParams.set("redirect_to", redirectTo);
-  return url.toString();
-}
-
-async function generateInviteActionLink(
-  email: string,
-  redirectTo: string
-): Promise<string | null> {
-  const admin = serviceClient();
-  const { data, error } = await admin.auth.admin.generateLink({
-    type: "invite",
-    email,
-    options: {
-      redirectTo,
-      data: { status: "approved" },
-    },
-  });
-  if (error) throw error;
-  return inviteActionLinkFromProperties(
-    (data as { properties?: GenerateLinkProperties } | null)?.properties,
-    redirectTo
-  );
-}
-
-/** Create approved user + groups; returns shareable invite link (no email yet). */
 export async function inviteUser(input: {
   email: string;
   groupIds: string[];
@@ -117,31 +38,22 @@ export async function inviteUser(input: {
   const admin = serviceClient();
   const redirectTo = resolveInviteRedirectTo(input.redirectTo);
 
-  const { data, error } = await admin.auth.admin.generateLink({
-    type: "invite",
+  // createUser (not generateLink) so the shareable URL is our durable hub link,
+  // not a one-time Supabase invite OTP.
+  const created = await admin.auth.admin.createUser({
     email,
-    options: {
-      redirectTo,
-      data: { status: "approved" },
-    },
+    email_confirm: true,
+    user_metadata: { status: "approved" },
   });
-  if (error) {
-    throw new AuthError(error.message || "Invite failed", 400);
+  if (created.error || !created.data.user?.id) {
+    throw new AuthError(created.error?.message || "Invite failed", 400);
   }
-
-  const userId = data.user?.id ?? null;
-  let actionLink = inviteActionLinkFromProperties(
-    (data as { properties?: GenerateLinkProperties } | null)?.properties,
-    redirectTo
-  );
-  if (!actionLink) {
-    actionLink = await generateInviteActionLink(email, redirectTo);
-  }
-
-  if (!userId) throw new AuthError("Invite failed — no user created", 500);
+  const userId = created.data.user.id;
 
   await ensureProfileStatus(userId, "approved", null);
   await setUserGroups(userId, uniqueGroupIds);
+  const inviteToken = await assignInviteToken(userId);
+  const actionLink = durableInviteLink(inviteToken, redirectTo);
 
   const users = await listAdminUsers();
   const user = users.find((u) => u.id === userId);
@@ -154,8 +66,9 @@ export async function inviteUser(input: {
 
 /**
  * Send a real Supabase invite email for an already-created user.
- * Auth cannot mail an invite after `generateLink` created the account, so we
- * re-invite: delete + `inviteUserByEmail`, then restore groups / approved status.
+ * Auth cannot mail an invite after `createUser`/`generateLink` created the
+ * account, so we re-invite: delete + `inviteUserByEmail`, then restore groups /
+ * approved status and assign a fresh durable hub link (email OTP stays one-time).
  */
 export async function sendInviteEmail(input: {
   email: string;
@@ -185,12 +98,16 @@ export async function sendInviteEmail(input: {
 
   const groupIds = existing.groups.map((g) => g.id);
   const admin = serviceClient();
-  const { data: authUser, error: getErr } = await admin.auth.admin.getUserById(
-    existing.id
-  );
-  if (getErr) throw getErr;
-  if (authUser.user?.last_sign_in_at) {
-    throw new AuthError("This user has already signed in", 409);
+  // Opening the durable invite link signs the user in before a password exists,
+  // so gate on password_set_at — not last_sign_in_at.
+  const { data: profile, error: profileErr } = await admin
+    .from("profiles")
+    .select("password_set_at")
+    .eq("id", existing.id)
+    .maybeSingle();
+  if (profileErr) throw profileErr;
+  if (profile?.password_set_at) {
+    throw new AuthError("This user has already set a password", 409);
   }
 
   const redirectTo = resolveInviteRedirectTo(input.redirectTo);
@@ -224,15 +141,17 @@ export async function sendInviteEmail(input: {
     await setUserGroups(userId, groupIds);
   }
 
-  // Do not call generateLink here — a second invite token invalidates the one
-  // already embedded in the email Supabase just sent (otp_expired / no session
-  // on /auth/set-password). Invitee must use the email link; there is no
-  // shareable action_link from inviteUserByEmail.
+  // Durable hub link remains usable until password is set (email OTP is still
+  // one-time). Do not call generateLink(invite) — that would invalidate the
+  // token embedded in the email Supabase just sent.
+  const inviteToken = await assignInviteToken(userId);
+  const actionLink = durableInviteLink(inviteToken, redirectTo);
+
   const users = await listAdminUsers();
   const user = users.find((u) => u.id === userId);
   if (!user) {
     throw new AuthError("Invite email sent but user could not be loaded", 500);
   }
 
-  return { emailSent: true, actionLink: null, user };
+  return { emailSent: true, actionLink, user };
 }

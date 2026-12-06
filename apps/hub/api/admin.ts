@@ -11,6 +11,7 @@ import {
   updateAdminGroup,
 } from "../server/admin/groups";
 import { inviteUser, sendInviteEmail } from "../server/admin/invites";
+import { ensureUserInviteLink } from "../server/admin/inviteTokens";
 import { setGroupMembers, setUserGroups } from "../server/admin/membership";
 import {
   approveUser,
@@ -78,6 +79,13 @@ const ADMIN_ACTIONS: Record<
       redirectTo: body.redirectTo != null ? String(body.redirectTo) : undefined,
     }),
 
+  ensureInviteLink: async (body) => ({
+    actionLink: await ensureUserInviteLink(
+      String(body.userId ?? ""),
+      body.redirectTo != null ? String(body.redirectTo) : undefined
+    ),
+  }),
+
   approveUser: async (body, actorId) => ({
     user: await approveUser({
       userId: String(body.userId ?? ""),
@@ -133,7 +141,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       return res.status(400).json({
         error:
-          "action must be 'createGroup', 'updateGroup', 'setUserGroups', 'setGroupMembers', 'inviteUser', 'sendInviteEmail', 'approveUser', 'rejectUser', or 'removeUser'",
+          "action must be 'createGroup', 'updateGroup', 'setUserGroups', 'setGroupMembers', 'inviteUser', 'sendInviteEmail', 'ensureInviteLink', 'approveUser', 'rejectUser', or 'removeUser'",
       });
     }
 

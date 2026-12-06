@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Button, Input, Spinner } from "@workspace/ui";
 import {
@@ -8,6 +8,11 @@ import {
 } from "@workspace/auth/client";
 import { usePlatformAuth } from "@workspace/auth/react";
 import type { Locale } from "../i18n";
+import {
+  claimDurableInvite,
+  completeDurableInvite,
+  inviteTokenFromUrl,
+} from "../lib/inviteApi";
 import { SoftPageBg } from "./SoftPageBg";
 
 function urlAuthParams(): URLSearchParams {
@@ -37,7 +42,9 @@ export function SetPasswordPage({ locale }: { locale: Locale }) {
   const navigate = useNavigate();
   const { loading, session } = usePlatformAuth();
   const [isRecovery, setIsRecovery] = useState(() => detectRecoveryFromUrl());
-  const [linkError] = useState(() => authErrorFromUrl());
+  const [linkError, setLinkError] = useState(() => authErrorFromUrl());
+  const [claiming, setClaiming] = useState(() => Boolean(inviteTokenFromUrl()));
+  const claimStarted = useRef(false);
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -53,7 +60,7 @@ export function SetPasswordPage({ locale }: { locale: Locale }) {
           noSession:
             "פתח את הקישור מהמייל (או מהקישור שהמנהל שלח) כדי להגדיר סיסמה.",
           linkExpired:
-            "הקישור פג תוקף או כבר נוצל. בקשו מהמנהל לשלוח הזמנה חדשה.",
+            "הקישור פג תוקף או שהסיסמה כבר הוגדרה. בקשו מהמנהל קישור חדש.",
         }
       : {
           title: "Set password",
@@ -62,7 +69,7 @@ export function SetPasswordPage({ locale }: { locale: Locale }) {
           noSession:
             "Open the link from your invite email (or the link your admin shared) to set a password.",
           linkExpired:
-            "This link is expired or already used. Ask your admin to send a new invite.",
+            "This link is no longer valid, or a password was already set. Ask your admin for a new invite.",
         };
 
   const recoveryCopy =
@@ -137,6 +144,25 @@ export function SetPasswordPage({ locale }: { locale: Locale }) {
     };
   }, []);
 
+  // Durable invite (?invite=): mint a fresh Auth session on every open until
+  // the password is set. Supabase's own email OTPs remain one-time.
+  useEffect(() => {
+    const token = inviteTokenFromUrl();
+    if (!token || !isPlatformConfigured() || claimStarted.current) return;
+    claimStarted.current = true;
+    setClaiming(true);
+    setLinkError(null);
+    void claimDurableInvite(token)
+      .catch((err) => {
+        setLinkError(
+          err instanceof Error ? err.message : "Invalid or expired invite link"
+        );
+      })
+      .finally(() => {
+        setClaiming(false);
+      });
+  }, []);
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (submitting) return;
@@ -152,6 +178,11 @@ export function SetPasswordPage({ locale }: { locale: Locale }) {
     setSubmitting(true);
     try {
       await updatePlatformPassword(password);
+      try {
+        await completeDurableInvite();
+      } catch {
+        // Password was saved; clearing the invite token is best-effort.
+      }
       setDone(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to set password");
@@ -160,7 +191,7 @@ export function SetPasswordPage({ locale }: { locale: Locale }) {
     }
   }
 
-  if (loading) {
+  if (loading || claiming) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-white">
         <Spinner />

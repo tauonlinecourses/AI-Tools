@@ -54,10 +54,13 @@ export function copy(locale: Locale) {
       linkCopied: "הועתק",
       emailSent: "נשלח מייל הזמנה",
       emailSentHint:
-        "המוזמן צריך לפתוח את הקישור מהמייל (הקישור שהועתק קודם כבר לא תקף).",
+        "נשלח מייל עם קישור חד־פעמי. הקישור למטה נשאר תקף עד שהמשתמש מגדיר סיסמה.",
       inviteSuccess: "המשתמש נוצר",
-      inviteShareHint: "העתיקו את הקישור, או שלחו מייל הזמנה (לא שניהם — המייל מבטל את הקישור שהועתק).",
+      inviteShareHint:
+        "העתיקו את הקישור (תקף עד הגדרת סיסמה), או שלחו גם מייל הזמנה.",
       inviteLinkLabel: "קישור הזמנה",
+      editInviteHint: "המשתמש עדיין לא הגדיר סיסמה — הקישור תקף עד שיגדיר.",
+      loadingInviteLink: "טוען קישור הזמנה…",
       requestedGroup: "צוות מבוקש",
       done: "סיום",
     };
@@ -113,11 +116,14 @@ export function copy(locale: Locale) {
     linkCopied: "Copied",
     emailSent: "Invite email sent",
     emailSentHint:
-      "The invitee must open the link from the email (any previously copied link is no longer valid).",
+      "An email with a one-time link was sent. The link below stays valid until the user sets a password.",
     inviteSuccess: "User created",
     inviteShareHint:
-      "Copy the invite link, or send an invite email (not both — sending email invalidates the copied link).",
+      "Copy the invite link (valid until a password is set), or also send an invite email.",
     inviteLinkLabel: "Invite link",
+    editInviteHint:
+      "This user has not set a password yet — the link stays valid until they do.",
+    loadingInviteLink: "Loading invite link…",
     requestedGroup: "Requested team",
     done: "Done",
   };

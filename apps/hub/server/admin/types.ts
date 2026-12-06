@@ -12,6 +12,10 @@ export type AdminUserRow = {
   displayName: string | null;
   status: AccountStatus;
   requestedGroupId: string | null;
+  /** True once the user has a password (invite link no longer applies). */
+  passwordSet: boolean;
+  /** Durable hub invite URL when password is not set yet; otherwise null. */
+  inviteLink: string | null;
   groups: AdminGroupSummary[];
 };
 

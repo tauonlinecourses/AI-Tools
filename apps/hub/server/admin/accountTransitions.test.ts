@@ -103,12 +103,47 @@ const fakeClient = {
         db.users.push(user);
         return { data: { user }, error: null };
       },
-      generateLink: async ({ email }: { email: string }) => {
-        if (db.generateLinkFails) return { data: null, error: { message: "link failed" } };
+      createUser: async ({
+        email,
+      }: {
+        email: string;
+        email_confirm?: boolean;
+        user_metadata?: Record<string, unknown>;
+      }) => {
+        if (db.generateLinkFails) {
+          return { data: { user: null }, error: { message: "create failed" } };
+        }
         const user: AuthUser = { id: `restored-${email}`, email };
         db.users.push(user);
+        db.tables.profiles.push({
+          id: user.id,
+          status: "approved",
+          display_name: email.split("@")[0],
+          requested_group_id: null,
+          invite_token: null,
+          password_set_at: null,
+        });
+        return { data: { user }, error: null };
+      },
+      generateLink: async ({
+        email,
+        type,
+      }: {
+        email: string;
+        type?: string;
+      }) => {
+        if (db.generateLinkFails) return { data: null, error: { message: "link failed" } };
+        const existing = db.users.find((u) => u.email === email);
+        const user = existing ?? { id: `gen-${email}`, email };
+        if (!existing) db.users.push(user);
         return {
-          data: { user, properties: { action_link: "https://example.test/verify?token=t" } },
+          data: {
+            user,
+            properties: {
+              action_link: "https://example.test/verify?token=t",
+              hashed_token: type === "magiclink" ? "hash-token" : undefined,
+            },
+          },
           error: null,
         };
       },
@@ -207,8 +242,10 @@ describe("sendInviteEmail", () => {
     expect(status("u1")).toBe(from);
   });
 
-  it("refuses a user who has already signed in", async () => {
-    addUser("u1", "approved", { last_sign_in_at: "2026-11-01T00:00:00Z" });
+  it("refuses a user who has already set a password", async () => {
+    addUser("u1", "approved");
+    const row = db.tables.profiles.find((p) => p.id === "u1");
+    if (row) row.password_set_at = "2026-11-01T00:00:00Z";
     await expect(sendInviteEmail({ email })).rejects.toMatchObject({ statusCode: 409 });
     expect(db.deleted).toEqual([]);
   });

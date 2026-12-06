@@ -15,6 +15,8 @@ export type AdminUserRow = {
   displayName: string | null;
   status: AccountStatus;
   requestedGroupId: string | null;
+  passwordSet: boolean;
+  inviteLink: string | null;
   groups: AdminGroupSummary[];
 };
 
@@ -169,6 +171,20 @@ export async function sendAdminInviteEmail(email: string): Promise<{
     actionLink: string | null;
     user: AdminUserRow;
   }>(res);
+}
+
+/** Create/return durable invite link for an approved user without a password. */
+export async function ensureAdminInviteLink(userId: string): Promise<string> {
+  const res = await authFetch("/api/admin", {
+    method: "POST",
+    body: JSON.stringify({
+      action: "ensureInviteLink",
+      userId,
+      redirectTo: inviteSetPasswordRedirectTo(),
+    }),
+  });
+  const data = await parseJson<{ actionLink: string }>(res);
+  return data.actionLink;
 }
 
 export async function approveAdminUser(input: {

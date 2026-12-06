@@ -101,5 +101,11 @@ export async function registerPendingUser(input: {
   if (!data.user) throw new AuthError("Registration failed", 500);
 
   await ensureProfileStatus(data.user.id, "pending", requestedGroupId);
+  // Password was set at registration — do not offer a durable invite link.
+  const { error: pwErr } = await admin
+    .from("profiles")
+    .update({ password_set_at: new Date().toISOString(), invite_token: null })
+    .eq("id", data.user.id);
+  if (pwErr) throw pwErr;
   return { userId: data.user.id };
 }

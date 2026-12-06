@@ -67,8 +67,8 @@ export function InviteUserModal({
     try {
       const res = await sendAdminInviteEmail(createdUser.email);
       setCreatedUser(res.user);
-      // Email uses a new one-time token; any prior copyable link is dead.
-      setActionLink(null);
+      // Email OTP is one-time; the hub invite link stays durable until password set.
+      setActionLink(res.actionLink);
       setEmailSent(true);
       setCopied(false);
       await onSaved();

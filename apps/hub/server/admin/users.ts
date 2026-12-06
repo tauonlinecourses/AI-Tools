@@ -6,6 +6,7 @@ import {
   createPlatformServiceClient as serviceClient,
   normalizeAccountStatus,
 } from "@workspace/auth/server";
+import { durableInviteLink } from "./inviteTokens";
 import { setUserGroups } from "./membership";
 import type { AccountStatus, AdminGroupSummary, AdminUserRow } from "./types";
 
@@ -18,7 +19,9 @@ export async function listAdminUsers(): Promise<AdminUserRow[]> {
       admin.auth.admin.listUsers({ page: 1, perPage: 1000 }),
       admin
         .from("profiles")
-        .select("id, display_name, status, requested_group_id"),
+        .select(
+          "id, display_name, status, requested_group_id, invite_token, password_set_at"
+        ),
       admin
         .from("group_members")
         .select("user_id, group_id, groups(id, name, slug)"),
@@ -34,14 +37,21 @@ export async function listAdminUsers(): Promise<AdminUserRow[]> {
       displayName: string | null;
       status: AccountStatus;
       requestedGroupId: string | null;
+      passwordSet: boolean;
+      inviteLink: string | null;
     }
   >();
   for (const p of profiles ?? []) {
+    const passwordSet = p.password_set_at != null;
+    const token =
+      typeof p.invite_token === "string" ? p.invite_token.trim() : "";
     profileById.set(String(p.id), {
       displayName: (p.display_name as string | null) ?? null,
       status: normalizeAccountStatus(p.status),
       requestedGroupId:
         p.requested_group_id != null ? String(p.requested_group_id) : null,
+      passwordSet,
+      inviteLink: !passwordSet && token ? durableInviteLink(token) : null,
     });
   }
 
@@ -74,6 +84,8 @@ export async function listAdminUsers(): Promise<AdminUserRow[]> {
       displayName: profile?.displayName ?? null,
       status: profile?.status ?? "pending",
       requestedGroupId: profile?.requestedGroupId ?? null,
+      passwordSet: profile?.passwordSet ?? false,
+      inviteLink: profile?.inviteLink ?? null,
       groups,
     };
   });
