@@ -1,5 +1,192 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`OpenAI request parity per task > drupal-tool.link-match 1`] = `
+{
+  "max_tokens": 4096,
+  "messages": [
+    {
+      "content": "link-match system prompt",
+      "role": "system",
+    },
+    {
+      "content": "{"links":[{"id":"l1","linkText":"צור קשר","context":"","targetTitle":"צור קשר","targetH1":"צור קשר"}]}",
+      "role": "user",
+    },
+  ],
+  "model": "gpt-4o-mini",
+  "response_format": {
+    "json_schema": {
+      "name": "link_verdicts",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "verdicts": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                },
+                "reason": {
+                  "type": "string",
+                },
+                "verdict": {
+                  "description": "match | unclear | mismatch",
+                  "type": "string",
+                },
+              },
+              "required": [
+                "id",
+                "verdict",
+                "reason",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "verdicts",
+        ],
+        "type": "object",
+      },
+      "strict": true,
+    },
+    "type": "json_schema",
+  },
+  "temperature": 0,
+}
+`;
+
+exports[`OpenAI request parity per task > drupal-tool.proofread 1`] = `
+{
+  "max_tokens": 4096,
+  "messages": [
+    {
+      "content": "proofread system prompt",
+      "role": "system",
+    },
+    {
+      "content": "{"blocks":[{"id":"b1","text":"שלום עולם"}],"preferredSpellings":[]}",
+      "role": "user",
+    },
+  ],
+  "model": "gpt-4o",
+  "response_format": {
+    "json_schema": {
+      "name": "proofread_issues",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "issues": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "blockId": {
+                  "type": "string",
+                },
+                "confidence": {
+                  "description": "high | medium | low",
+                  "type": "string",
+                },
+                "explanation": {
+                  "type": "string",
+                },
+                "kind": {
+                  "description": "spelling | grammar | punctuation | wording",
+                  "type": "string",
+                },
+                "quote": {
+                  "type": "string",
+                },
+                "suggestion": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "blockId",
+                "quote",
+                "suggestion",
+                "kind",
+                "confidence",
+                "explanation",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "issues",
+        ],
+        "type": "object",
+      },
+      "strict": true,
+    },
+    "type": "json_schema",
+  },
+  "temperature": 0,
+}
+`;
+
+exports[`OpenAI request parity per task > drupal-tool.spec-compare 1`] = `
+{
+  "max_tokens": 4096,
+  "messages": [
+    {
+      "content": "spec-compare system prompt",
+      "role": "system",
+    },
+    {
+      "content": "{"spec":"הכפתור מוביל לטופס","page":{}}",
+      "role": "user",
+    },
+  ],
+  "model": "gpt-4o",
+  "response_format": {
+    "json_schema": {
+      "name": "spec_requirements",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "requirements": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "evidence": {
+                  "type": "string",
+                },
+                "quote": {
+                  "type": "string",
+                },
+                "status": {
+                  "description": "met | not_met | unclear",
+                  "type": "string",
+                },
+              },
+              "required": [
+                "quote",
+                "status",
+                "evidence",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "requirements",
+        ],
+        "type": "object",
+      },
+      "strict": true,
+    },
+    "type": "json_schema",
+  },
+  "temperature": 0,
+}
+`;
+
 exports[`OpenAI request parity per task > tau-support.categorize-questions 1`] = `
 {
   "max_tokens": 4096,

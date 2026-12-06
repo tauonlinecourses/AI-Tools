@@ -17,6 +17,7 @@ AI-Tools/
 │   ├── mbz-explorer/     ← Explore and work with MBZ packages (hub-hosted)
 │   ├── tau-support/      ← Forum inbox and grounded draft answers for support staff
 │   ├── dictionary-tool/  ← Excel glossary → Moodle XML (hub-hosted)
+│   ├── drupal-tool/      ← Drupal helper: component bank, image generator, page QA (hub-hosted)
 │   └── virtual-support/  ← Staff knowledge base with cited Q&A
 │
 ├── packages/             ← Shared code
@@ -62,7 +63,7 @@ flowchart LR
 - **Callers name a task; they never pick settings.** Tools call `aiChat({ task, messages, systemPrompt })` (or `useAI()`) from `@workspace/ai-client/client`. The task registry in `packages/ai-client/src/server/tasks.ts` decides each task's model, temperature and JSON schema, and which tool may run it.
 - **One file holds the key.** `packages/ai-client/src/server/providers/openai.ts` is the **only** file that imports the OpenAI SDK or reads `OPENAI_API_KEY`. It runs in Vercel serverless functions (Node.js runtime).
 - **Routes are one line.** Each AI tool's `api/chat.ts` is `createChatRoute({ toolId, withAuth: withPlatformAuth })`: Platform login, approved status and tool access, then the shared handler. Server code that already passed auth calls `runChat(request, { toolId })`.
-- **AI tools today:** tau-support, video-curator, virtual-support (plus the tool-starter template). Embeddings are shared from `@workspace/ai-client/server`.
+- **AI tools today:** tau-support, video-curator, virtual-support, drupal-tool (Page QA, through the hub route `api/drupal-qa.ts`), plus the tool-starter template. Embeddings are shared from `@workspace/ai-client/server`.
 - **Local dev:** `vite dev` runs each app's real `api/*.ts` handlers through `packages/dev-api`.
 
 See [`agents/workspace/ai-api-flow.md`](agents/workspace/ai-api-flow.md) for the architecture, tests and how to add a task, and [`agents/workspace/06-packages-ai-client.md`](agents/workspace/06-packages-ai-client.md) for the package layout. [`agents/workspace/secure-ai-client.md`](agents/workspace/secure-ai-client.md) is an archived historical migration guide.
@@ -82,7 +83,7 @@ pnpm dev
 
 1. Copy `apps/tool-starter/` → `apps/tool-myname/`
 2. In the copy, set `"name": "tool-myname"` in `package.json`
-3. Pick a free Vite port in `vite.config.ts` (hub `5173`, video-curator `5174`, tool-starter `5175`, course-builder `5176`, mbz-explorer `5177`, tau-support `5178`, dictionary-tool `5179`, virtual-support `5180`, next free…)
+3. Pick a free Vite port in `vite.config.ts` (hub `5173`, video-curator `5174`, tool-starter `5175`, course-builder `5176`, mbz-explorer `5177`, tau-support `5178`, dictionary-tool `5179`, virtual-support `5180`, drupal-tool `5181`, next free…)
 4. Build the tool in `src/App.tsx` (keep `PageLayout`)
    - Using AI: set `TOOL_ID` in `api/chat.ts` and add your tasks to `packages/ai-client/src/server/tasks.ts` (see [`ai-api-flow.md`](agents/workspace/ai-api-flow.md)). No AI: delete `api/chat.ts` and the `@workspace/ai-client` dependency.
 5. Register it in `apps/hub/src/tools.config.ts` with `devUrl` (`http://localhost:<port>`) and a placeholder `url`

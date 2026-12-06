@@ -272,4 +272,30 @@ export const TOOL_DOCS: ToolDoc[] = [
 ├── pages/VideoTranscriberPage.tsx       ← קישור SharePoint והוראות התקנה
 └── components/VideoTranscriberHost.tsx  ← בדיקת הרשאה`,
   },
+  {
+    id: "drupal-tool",
+    nameHe: "כלי עזר לדרופל (Drupal Helper)",
+    purpose:
+      "בנק רכיבים להעתקה ישירה לדרופל, מחולל תמונות להתאמה לעיצובים של האתר ובדיקת QA לעמודים חיים באתר הלמידה החדשנית.",
+    workflow: [
+      "בוחרים רכיב מבנק הרכיבים ומעתיקים לדרופל.",
+      "בדיקת QA: מדביקים כתובת של עמוד באתר ומקבלים דוח על שגיאות כתיב, צבעי טקסט וקישורים.",
+      "אפשר להעלות מסמך הנחיות (Word) ולבדוק שהעמוד תואם לו, ולהוריד את הדוח ואת הצ'קליסט כ-PDF או Word.",
+      "מייצרים תמונות מותאמות לעיצוב האתר (מתוכנן).",
+    ],
+    liveUrl: `${HUB_URL}/drupal-tool`,
+    hosting: "מתארח בתוך הרכזת (אין פרויקט Vercel נפרד). שרת הבדיקה: apps/hub/api/drupal-qa.ts.",
+    vercelProjectUrl: HUB_VERCEL_PROJECT,
+    repoPath: "apps/drupal-tool",
+    databases: [],
+    structure: `apps/drupal-tool/
+├── agents/           ← mvp-spec.md, qa-plan.md
+└── src/
+    ├── App.tsx       ← מעטפת UI ומתג מצבים
+    ├── components/qa ← מסך בדיקת QA, דוח, צ'קליסט
+    ├── qa/           ← לוגיקת הבדיקות (קישורים, טקסט, צבעים, מסמך)
+    └── paths.ts      ← /drupal-tool
+apps/hub/api/drupal-qa.ts      ← טעינת עמוד, בדיקת קישורים, AI
+apps/hub/server/drupalQa/      ← לוגיקת השרת`,
+  },
 ];

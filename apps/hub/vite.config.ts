@@ -8,6 +8,7 @@ import { same, vercelApiPlugin } from "../../packages/dev-api/src/index";
 const hubDir = path.dirname(fileURLToPath(import.meta.url));
 const mbzSrc = path.resolve(hubDir, "../mbz-explorer/src");
 const dictionarySrc = path.resolve(hubDir, "../dictionary-tool/src");
+const drupalSrc = path.resolve(hubDir, "../drupal-tool/src");
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
@@ -26,7 +27,9 @@ export default defineConfig(({ mode }) => {
             "VITE_PLATFORM_SUPABASE_ANON_KEY",
             "VITE_SUPABASE_URL",
             "VITE_SUPABASE_ANON_KEY",
-            "SUPABASE_SERVICE_ROLE_KEY"
+            "SUPABASE_SERVICE_ROLE_KEY",
+            // Drupal Helper Page QA (api/drupal-qa.ts) runs AI tasks.
+            "OPENAI_API_KEY"
           ),
           // Prefer explicit platform vars; fall back to course-builder-style VITE_*.
           ["PLATFORM_SUPABASE_URL", "VITE_PLATFORM_SUPABASE_URL"],
@@ -42,6 +45,7 @@ export default defineConfig(({ mode }) => {
         // Allow hub to compile hub-hosted sibling tools.
         "mbz-explorer": mbzSrc,
         "dictionary-tool": dictionarySrc,
+        "drupal-tool": drupalSrc,
       },
     },
     server: {

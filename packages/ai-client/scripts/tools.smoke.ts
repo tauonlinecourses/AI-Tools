@@ -218,6 +218,64 @@ describe.skipIf(!hasKey)("AI tools, live", () => {
     expect(result.outcome).toBe("answered");
   });
 
+  it("drupal-tool: proofreads Hebrew and finds planted typos", async () => {
+    const { runQaAction } = await import("../../../apps/hub/server/drupalQa/handler");
+    const result = (await record(
+      "drupal-tool.proofread",
+      () =>
+        runQaAction({
+          action: "proofread",
+          blocks: [
+            { id: "b1", text: "הסדנא מיועדת למרצים שרוצים לשפר את ההוראה בכיתה ולהכיר כלים חדשים." },
+            { id: "b2", text: "בסדנה נלמד כיצד לבנות מערך שיעור יעיל ולשלב בו פעילויות למידה פעילהה." },
+            { id: "b3", text: "ההרשמה נפתחת בתחילת הסמסטר ומספר המקומות מוגבל." },
+          ],
+        }) as Promise<{ issues: { blockId: string; quote: string }[] }>,
+      (r) => r.issues.some((i) => i.blockId === "b2" && i.quote.includes("פעילהה")),
+    )) as { issues: { blockId: string; quote: string }[] };
+    expect(result.issues.some((i) => i.quote.includes("פעילהה"))).toBe(true);
+    expect(result.issues.filter((i) => i.blockId === "b3")).toEqual([]);
+  });
+
+  it("drupal-tool: flags a link that opens the wrong page", async () => {
+    const { runQaAction } = await import("../../../apps/hub/server/drupalQa/handler");
+    const result = (await record(
+      "drupal-tool.link-match",
+      () =>
+        runQaAction({
+          action: "link-match",
+          pairs: [
+            { id: "l1", linkText: "מדריך לתצפית עמיתים", context: "להורדת מדריך לתצפית עמיתים לחצו כאן", targetTitle: "צור קשר | מרכז לחדשנות בהוראה", targetH1: "צור קשר" },
+            { id: "l2", linkText: "הסדנאות שלנו", context: "", targetTitle: "סדנאות לסגל | מרכז לחדשנות בהוראה", targetH1: "סדנאות לסגל" },
+          ],
+        }) as Promise<{ verdicts: { id: string; verdict: string }[] }>,
+      (r) => r.verdicts.find((v) => v.id === "l1")?.verdict === "mismatch",
+    )) as { verdicts: { id: string; verdict: string }[] };
+    expect(result.verdicts.find((v) => v.id === "l1")?.verdict).toBe("mismatch");
+    expect(result.verdicts.find((v) => v.id === "l2")?.verdict).toBe("match");
+  });
+
+  it("drupal-tool: checks spec requirements against the page", async () => {
+    const { runQaAction } = await import("../../../apps/hub/server/drupalQa/handler");
+    const result = (await record(
+      "drupal-tool.spec-compare",
+      () =>
+        runQaAction({
+          action: "spec-compare",
+          spec: "כותרת: תצפית עמיתים\nבסוף העמוד יש כפתור 'להרשמה' שמוביל לטופס ההרשמה (forms.office.com).\nיש להוסיף את כתובת המייל של המרכז.",
+          page: {
+            title: "תצפית עמיתים",
+            headings: ["h1: תצפית עמיתים"],
+            blocks: ["תצפית עמיתים היא כלי לשיפור ההוראה."],
+            links: [{ text: "להרשמה", href: "https://innovative-learning.tau.ac.il/contact" }],
+            images: [],
+          },
+        }) as Promise<{ requirements: { status: string }[] }>,
+      (r) => r.requirements.some((q) => q.status === "not_met"),
+    )) as { requirements: { status: string }[] };
+    expect(result.requirements.some((q) => q.status === "not_met")).toBe(true);
+  });
+
   it("tool-starter: example task answers", async () => {
     const { runChat } = await import("../src/server");
     const result = await record(
