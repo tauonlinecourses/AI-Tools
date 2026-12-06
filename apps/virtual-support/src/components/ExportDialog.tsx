@@ -1,13 +1,15 @@
 /**
- * Export selected Virtual Support pages to a OneNote-compatible Word (.docx).
+ * Export selected Virtual Support pages to Word (.docx) or standalone HTML.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Spinner } from "@workspace/ui";
 import {
   buildDocxBlob,
+  buildHtmlBlob,
   downloadBlob,
   exportFilename,
   orderDocumentsForExport,
+  type ExportFormat,
 } from "../lib/onenoteExport";
 import type { Document, Folder } from "../lib/types";
 
@@ -30,8 +32,6 @@ interface ExportDialogProps {
   documents: Document[];
   onClose: () => void;
 }
-
-type ExportFormat = "docx";
 
 export function ExportDialog({ folders, documents, onClose }: ExportDialogProps) {
   const [format, setFormat] = useState<ExportFormat>("docx");
@@ -133,14 +133,14 @@ export function ExportDialog({ folders, documents, onClose }: ExportDialogProps)
     setImagesFailed(null);
     try {
       const ordered = orderDocumentsForExport(selected, folders, documents);
-      const { blob, imagesFailed: failed } = await buildDocxBlob(
-        ordered.map((d) => ({
-          title: d.title,
-          body: d.body,
-          updatedAt: d.updatedAt,
-        }))
-      );
-      downloadBlob(blob, exportFilename());
+      const pages = ordered.map((d) => ({
+        title: d.title,
+        body: d.body,
+        updatedAt: d.updatedAt,
+      }));
+      const { blob, imagesFailed: failed } =
+        format === "html" ? await buildHtmlBlob(pages) : await buildDocxBlob(pages);
+      downloadBlob(blob, exportFilename(new Date(), format));
       setImagesFailed(failed);
       if (failed === 0) onClose();
     } catch (e) {
@@ -183,7 +183,9 @@ export function ExportDialog({ folders, documents, onClose }: ExportDialogProps)
           {exporting ? (
             <div className="flex flex-col items-center gap-3 py-10">
               <Spinner />
-              <p>מכין את קובץ ה-Word…</p>
+              <p>
+                {format === "html" ? "מכין את קובץ ה-HTML…" : "מכין את קובץ ה-Word…"}
+              </p>
               <p className="text-xs text-surface-500">אל תסגרו את החלון עד לסיום.</p>
             </div>
           ) : (
@@ -200,6 +202,7 @@ export function ExportDialog({ folders, documents, onClose }: ExportDialogProps)
                     className="rounded-md border border-surface-300 bg-white px-2 py-1"
                   >
                     <option value="docx">Word (.docx)</option>
+                    <option value="html">HTML (.html)</option>
                   </select>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -313,7 +316,7 @@ export function ExportDialog({ folders, documents, onClose }: ExportDialogProps)
               </Button>
               <Button
                 onClick={() => void runExport()}
-                disabled={exporting || selectedCount === 0 || format !== "docx"}
+                disabled={exporting || selectedCount === 0}
               >
                 ייצוא {selectedCount > 0 ? `${selectedCount} עמודים` : ""}
               </Button>
