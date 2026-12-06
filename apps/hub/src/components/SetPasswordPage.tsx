@@ -54,8 +54,10 @@ export function SetPasswordPage({ locale }: { locale: Locale }) {
   const inviteCopy =
     locale === "he"
       ? {
-          title: "הגדרת סיסמה",
-          subtitle: "בחר סיסמה להתחברות לפלטפורמה",
+          title: "ברוכים הבאים",
+          titleLine2: "לפלטפורמת כלי הAI של הדקנט",
+          subtitle:
+            "הגדירו סיסמה למשתמש שלכם בפלטפורמה (הסיסמה לא מופיעה בשום מקום ואף אחד לא יכול לראות אותה). שם המשתמש הוא המייל האוניברסיטאי שלכם",
           waiting: "ממתין לקישור ההזמנה…",
           noSession:
             "פתח את הקישור מהמייל (או מהקישור שהמנהל שלח) כדי להגדיר סיסמה.",
@@ -64,6 +66,7 @@ export function SetPasswordPage({ locale }: { locale: Locale }) {
         }
       : {
           title: "Set password",
+          titleLine2: null as string | null,
           subtitle: "Choose a password to sign in to the platform",
           waiting: "Waiting for invite link…",
           noSession:
@@ -76,6 +79,7 @@ export function SetPasswordPage({ locale }: { locale: Locale }) {
     locale === "he"
       ? {
           title: "איפוס סיסמה",
+          titleLine2: null as string | null,
           subtitle: "בחר סיסמה חדשה להתחברות לפלטפורמה",
           waiting: "ממתין לקישור האיפוס…",
           noSession:
@@ -85,6 +89,7 @@ export function SetPasswordPage({ locale }: { locale: Locale }) {
         }
       : {
           title: "Reset password",
+          titleLine2: null as string | null,
           subtitle: "Choose a new password to sign in to the platform",
           waiting: "Waiting for reset link…",
           noSession:
@@ -120,11 +125,13 @@ export function SetPasswordPage({ locale }: { locale: Locale }) {
           back: "Back to sign in",
         };
 
+  const pageTitle = t.titleLine2 ? `${t.title} ${t.titleLine2}` : t.title;
+
   useEffect(() => {
     document.documentElement.lang = locale === "he" ? "he" : "en";
     document.documentElement.dir = locale === "he" ? "rtl" : "ltr";
-    document.title = t.title;
-  }, [locale, t.title]);
+    document.title = pageTitle;
+  }, [locale, pageTitle]);
 
   useEffect(() => {
     if (detectRecoveryFromUrl()) {
@@ -236,8 +243,14 @@ export function SetPasswordPage({ locale }: { locale: Locale }) {
             alt="Feynman"
             className="mx-auto h-16 w-auto"
           />
-          <h1 className="mt-4 text-xl font-semibold text-surface-900">
+          <h1 className="mt-4 text-lg font-semibold leading-snug text-surface-900 sm:text-xl">
             {t.title}
+            {t.titleLine2 ? (
+              <>
+                <br />
+                {t.titleLine2}
+              </>
+            ) : null}
           </h1>
           <p className="mt-3 text-sm text-surface-600">
             {linkError ? t.linkExpired : t.noSession}
@@ -274,10 +287,18 @@ export function SetPasswordPage({ locale }: { locale: Locale }) {
       >
         <div className="mb-5 flex flex-col items-center text-center">
           <img src="/logo-heb.png" alt="Feynman" className="h-16 w-auto" />
-          <h1 className="mt-3 text-xl font-semibold text-surface-900">
+          <h1 className="mt-3 text-lg font-semibold leading-snug text-surface-900 sm:text-xl">
             {t.title}
+            {t.titleLine2 ? (
+              <>
+                <br />
+                {t.titleLine2}
+              </>
+            ) : null}
           </h1>
-          <p className="mt-1 text-sm text-surface-600">{t.subtitle}</p>
+          <p className="mt-2 text-sm leading-relaxed text-surface-600">
+            {t.subtitle}
+          </p>
         </div>
         <div className="flex flex-col gap-4">
           <Input
