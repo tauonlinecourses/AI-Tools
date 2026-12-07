@@ -11,6 +11,7 @@ import type {
   Breakdown,
   DailyPoint,
   DashboardMetrics,
+  DislikedAnswer,
   IndexFreshness,
   LatencyStage,
 } from "../src/lib/dashboardTypes.js";
@@ -19,9 +20,13 @@ export type {
   Breakdown,
   DailyPoint,
   DashboardMetrics,
+  DislikedAnswer,
   IndexFreshness,
   LatencyStage,
 };
+
+/** Cap how many 👎 rows the dashboard returns (newest first). */
+export const DISLIKES_LIMIT = 100;
 
 export const DASHBOARD_TIME_ZONE = "Asia/Jerusalem";
 /** Same rule as the ask_log_review view: next question in the chat within 2 min. */
@@ -57,6 +62,37 @@ export type MetricsDocument = {
   title: string;
   folderName: string | null;
 };
+
+/** Raw ask_log columns needed for the 👎 review list. */
+export type DislikedLogRow = {
+  id: string;
+  created_at: string;
+  question: string;
+  answer: string;
+  vote_comment: string | null;
+  outcome: string;
+};
+
+/** Map disliked ask_log rows into the dashboard review shape (newest first). */
+export function toDislikedAnswers(
+  rows: readonly DislikedLogRow[],
+  limit = DISLIKES_LIMIT
+): DislikedAnswer[] {
+  return [...rows]
+    .sort(
+      (a, b) =>
+        new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    )
+    .slice(0, limit)
+    .map((row) => ({
+      id: row.id,
+      createdAt: row.created_at,
+      question: row.question,
+      answer: row.answer,
+      comment: row.vote_comment?.trim() ? row.vote_comment.trim() : null,
+      outcome: row.outcome,
+    }));
+}
 
 // ------------------------------------------------------------------ helpers
 
@@ -166,6 +202,7 @@ export function computeDashboardMetrics(input: {
   from: Date;
   to: Date;
   days: number;
+  dislikedRows?: readonly DislikedLogRow[];
 }): DashboardMetrics {
   const rows = [...input.rows].sort(
     (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
@@ -371,6 +408,7 @@ export function computeDashboardMetrics(input: {
       .sort((a, b) => a.day.localeCompare(b.day)),
     byFolder: toBreakdown(folders),
     byDocument: toBreakdown(documents).slice(0, 15),
+    dislikes: toDislikedAnswers(input.dislikedRows ?? []),
     index: input.index,
   };
 }

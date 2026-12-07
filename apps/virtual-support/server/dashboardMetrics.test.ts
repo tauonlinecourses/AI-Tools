@@ -5,6 +5,7 @@ import {
   dayRange,
   percentile,
   rephrasedFlags,
+  toDislikedAnswers,
   type MetricsLogRow,
 } from "./dashboardMetrics";
 import { estimateCostUsd } from "./pricing";
@@ -162,5 +163,83 @@ describe("computeDashboardMetrics", () => {
     expect(m.byFolder.find((b) => b.label === "ללא תיקייה")!.questions).toBe(1);
     expect(m.byFolder.find((b) => b.label === "ללא מקור")!.questions).toBe(1);
     expect(m.byDocument.map((b) => b.key).sort()).toEqual(["d1", "d2"]);
+  });
+
+  it("defaults dislikes to an empty list", () => {
+    expect(m.dislikes).toEqual([]);
+  });
+});
+
+describe("toDislikedAnswers", () => {
+  it("keeps newest first, trims comments, and drops blank comments", () => {
+    const items = toDislikedAnswers([
+      {
+        id: "older",
+        created_at: "2026-11-04T08:00:00Z",
+        question: "איך מתחברים?",
+        answer: "דרך VPN",
+        vote_comment: "  ",
+        outcome: "answered",
+      },
+      {
+        id: "newer",
+        created_at: "2026-11-05T09:00:00Z",
+        question: "למה זה נכשל?",
+        answer: "לא יודע",
+        vote_comment: "  התשובה לא עזרה  ",
+        outcome: "refused",
+      },
+    ]);
+    expect(items).toEqual([
+      {
+        id: "newer",
+        createdAt: "2026-11-05T09:00:00Z",
+        question: "למה זה נכשל?",
+        answer: "לא יודע",
+        comment: "התשובה לא עזרה",
+        outcome: "refused",
+      },
+      {
+        id: "older",
+        createdAt: "2026-11-04T08:00:00Z",
+        question: "איך מתחברים?",
+        answer: "דרך VPN",
+        comment: null,
+        outcome: "answered",
+      },
+    ]);
+  });
+
+  it("includes disliked rows when computeDashboardMetrics receives them", () => {
+    const from = new Date("2026-11-04T00:00:00Z");
+    const to = new Date("2026-11-05T12:00:00Z");
+    const result = computeDashboardMetrics({
+      rows: [row({ created_at: "2026-11-04T08:00:00Z", vote: "down" })],
+      documents: [],
+      index,
+      from,
+      to,
+      days: 2,
+      dislikedRows: [
+        {
+          id: "d1",
+          created_at: "2026-11-04T08:00:00Z",
+          question: "שאלה",
+          answer: "תשובה",
+          vote_comment: "לא מדויק",
+          outcome: "answered",
+        },
+      ],
+    });
+    expect(result.dislikes).toEqual([
+      {
+        id: "d1",
+        createdAt: "2026-11-04T08:00:00Z",
+        question: "שאלה",
+        answer: "תשובה",
+        comment: "לא מדויק",
+        outcome: "answered",
+      },
+    ]);
   });
 });

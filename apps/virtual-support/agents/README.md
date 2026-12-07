@@ -41,12 +41,14 @@ Button **ייבוא מ-OneNote** at the bottom of מקורות (same footer row 
 - **Import** (one page at a time): `sanitizeDocHtml` → `uploadDataImages` (shared with paste, `docImages.ts`) → `createDocument { …, updatedAt }` → `indexDocument`. Only adds pages; never edits or deletes. Summary lists failures, pages whose indexing failed (re-save them), dropped images and pages with flattened tables (no table support in page bodies). Attachments embedded in OneNote pages are not imported.
 - `createDocument` accepts optional `updatedAt` (ISO, past dates only). `reindexDocument` only writes `documents.content_hash` when it changed, so indexing does not move a page's "last edited" date (the `updated_at` trigger fires on any update).
 
-### ייצוא ל-Word
+### ייצוא (Word / HTML)
 
-Button **ייצוא** next to **ייבוא מ-OneNote** at the bottom of מקורות opens `ExportDialog.tsx`. Users pick which pages to include (grouped by topic, with select-all / clear; none selected by default) and a format (only **Word (.docx)** for now).
+Button **ייצוא** next to **ייבוא מ-OneNote** at the bottom of מקורות opens `ExportDialog.tsx`. Users pick which pages to include (grouped by topic, with select-all / clear; none selected by default) and a format: **Word (.docx)** or **HTML (.html)**.
 
-- **Client-only** (`src/lib/onenoteExport.ts`): uses already-loaded `documents[].body` — no BFF action. Lazy-loads `html-to-docx` to build one `.docx` Blob and downloads `Virtual-TAU-export-YYYY-MM-DD.docx`.
-- **OneNote-compatible shape:** one file with all selected pages concatenated (no page breaks). Each page is **title → Hebrew date line → time line → body**, using `updatedAt`, so the existing ייבוא parser can split them again. Pages are ordered by topic position then page position (unfiled last).
+- **Client-only** (`src/lib/onenoteExport.ts`): uses already-loaded `documents[].body` — no BFF action. Downloads `Virtual-TAU-export-YYYY-MM-DD.docx` or `.html`.
+- **Shared page shape:** one file with all selected pages concatenated (no page breaks). Each page is **title → Hebrew date line → time line → body**, using `updatedAt`. The Word file keeps the OneNote-compatible shape so the existing ייבוא parser can split it again. Pages are ordered by topic position then page position (unfiled last).
+- **Word:** lazy-loads `html-to-docx`, then patches the OOXML for Hebrew RTL / complex-script sizing.
+- **HTML:** wraps the same body HTML in a standalone `lang="he" dir="rtl"` document (`buildHtmlBlob` / `wrapExportHtmlDocument`).
 - Remote images in bodies are fetched and inlined as data URIs when possible; failures are reported in the dialog but do not abort the download.
 
 ## Architecture
@@ -183,5 +185,5 @@ Tab **דשבורד** next to **מסמכים וצ׳אט**, shown only to members 
 - **Data:** every Ask writes `latency_ms` per stage (rewrite / embed / search / answer / total), token `usage` per model call, `input_tokens` / `output_tokens` / `embed_tokens`, `cost_usd`, and failed requests as `outcome = 'error'` with `error_message` (`<stage>: <message>`). Migration `004_ask_metrics.sql`. Rows from before 004 count in volume/feedback but not in latency/token/cost charts.
 - **Cost:** estimated from `server/pricing.ts` (USD per 1M tokens). Prices are unverified — check OpenAI's pricing page and update when models change.
 - **Aggregation:** `server/dashboardMetrics.ts` (pure, tested) over ask_log rows for 7 / 30 / 90 days, bucketed by Israel day. Rephrase = next question in the same chat within 2 minutes (same rule as `ask_log_review`). Breakdowns use the folder/document of the first cited page (else first page sent).
-- **Rows:** 1 health (volume, error rate, P50/P95 per stage with a 5s line, cost per question) · 2 retrieval (no-match rate, median best similarity, median top RRF, index freshness = docs whose `content_hash` is missing or no longer matches title+body) · 3 quality (abstention + uncited rate with pipeline-version release markers) · 4 users (👎 and rephrase rate, by topic and document) · tokens and cost (tokens per model per day, cost per day, cost per question, by model and stage).
-- **Not yet (Stage B/C):** judge scores (faithfulness, citation support, context recall/precision), nightly golden-set run, alerts, review queue, drill-down, release gate, escalations.
+- **Rows:** 1 health (volume, error rate, P50/P95 per stage with a 5s line, cost per question) · 2 retrieval (no-match rate, median best similarity, median top RRF, index freshness = docs whose `content_hash` is missing or no longer matches title+body) · 3 quality (abstention + uncited rate with pipeline-version release markers) · 4 users (👎 and rephrase rate, by topic and document, plus a **תשובות שקיבלו 👎** list of question / answer / optional `vote_comment`, newest first, capped at 100 server-side, UI shows 5 at a time with **הצג עוד**) · tokens and cost (tokens per model per day, cost per day, cost per question, by model and stage).
+- **Not yet (Stage B/C):** judge scores (faithfulness, citation support, context recall/precision), nightly golden-set run, alerts, full review queue, drill-down, release gate, escalations.

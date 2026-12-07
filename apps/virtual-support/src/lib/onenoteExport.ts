@@ -1,8 +1,9 @@
 /**
- * Build a OneNote-compatible Word section (.docx) from Virtual Support pages.
+ * Build OneNote-compatible exports from Virtual Support pages.
  *
- * Each page is written as title → Hebrew date → time → body (no page breaks),
- * matching what onenoteImport.ts expects on re-import.
+ * Word (.docx) and HTML share the same page shape: title → Hebrew date →
+ * time → body (no page breaks), matching what onenoteImport.ts expects on
+ * re-import of the Word file.
  */
 
 import { sanitizeForDisplay } from "./docHtml";
@@ -154,11 +155,16 @@ export async function inlineImagesAsDataUris(html: string): Promise<{
   return { html: root.innerHTML, failed };
 }
 
-export function exportFilename(now = new Date()): string {
+export type ExportFormat = "docx" | "html";
+
+export function exportFilename(
+  now = new Date(),
+  format: ExportFormat = "docx"
+): string {
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, "0");
   const d = String(now.getDate()).padStart(2, "0");
-  return `Virtual-TAU-export-${y}-${m}-${d}.docx`;
+  return `Virtual-TAU-export-${y}-${m}-${d}.${format}`;
 }
 
 /** Trigger a browser download for a Blob. */
@@ -327,6 +333,50 @@ async function finalizeDocx(docx: Blob | ArrayBuffer): Promise<Blob> {
 }
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const HTML_MIME = "text/html;charset=utf-8";
+
+/** Wrap OneNote-section body HTML in a standalone Hebrew RTL document. */
+export function wrapExportHtmlDocument(bodyHtml: string): string {
+  return (
+    "<!DOCTYPE html>\n" +
+    '<html lang="he" dir="rtl">\n' +
+    "<head>\n" +
+    '<meta charset="utf-8"/>\n' +
+    '<meta name="viewport" content="width=device-width, initial-scale=1"/>\n' +
+    "<title>Virtual TAU</title>\n" +
+    "<style>\n" +
+    "  body {\n" +
+    `    font-family: ${BODY_FONT}, "Segoe UI", Arial, sans-serif;\n` +
+    "    font-size: 11pt;\n" +
+    "    line-height: 1.5;\n" +
+    "    max-width: 40rem;\n" +
+    "    margin: 2rem auto;\n" +
+    "    padding: 0 1rem;\n" +
+    "    color: #111;\n" +
+    "  }\n" +
+    "  img { max-width: 100%; height: auto; }\n" +
+    "  a { color: #0563c1; }\n" +
+    "</style>\n" +
+    "</head>\n" +
+    `<body>\n${bodyHtml}\n</body>\n` +
+    "</html>\n"
+  );
+}
+
+/**
+ * Build a standalone .html Blob from selected pages.
+ * Returns how many images could not be inlined.
+ */
+export async function buildHtmlBlob(
+  pages: ExportPageInput[]
+): Promise<{ blob: Blob; imagesFailed: number }> {
+  const inlined = await inlineImagesAsDataUris(buildExportHtml(pages));
+  const documentHtml = wrapExportHtmlDocument(inlined.html);
+  return {
+    blob: new Blob([documentHtml], { type: HTML_MIME }),
+    imagesFailed: inlined.failed,
+  };
+}
 
 /**
  * Build a .docx Blob from selected pages (lazy-loads html-to-docx).
