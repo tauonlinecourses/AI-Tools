@@ -1,16 +1,18 @@
 /**
  * OpenAI list prices used to estimate cost per Ask (USD per 1M tokens).
  *
- * UNVERIFIED: copied from OpenAI's public pricing as known when this file was
- * written. Check https://openai.com/api/pricing and update when prices or
- * models change — cost_usd is stored per row, so old rows keep old prices.
+ * Check https://openai.com/api/pricing and update when prices or models
+ * change — cost_usd is stored per row, so old rows keep old prices.
+ * Cached-input discounts are not counted, so estimates can run slightly high.
  */
 export const PRICES_PER_MILLION: Record<
   string,
   { input: number; output: number }
 > = {
+  // Verified against OpenAI's pricing page on 2026-12-09.
   "gpt-4o": { input: 2.5, output: 10 },
   "gpt-4o-mini": { input: 0.15, output: 0.6 },
+  // UNVERIFIED: not yet checked against OpenAI's pricing page (Embeddings).
   "text-embedding-3-small": { input: 0.02, output: 0 },
 };
 
