@@ -25,7 +25,7 @@ Workspace height is locked to `calc(100vh - 3rem)` (PageLayout header is `h-12`)
 - Click a page → opens it in the left document viewer.
 - Opening a doc from chat citations selects its topic automatically.
 - While the editor is open (edit or new page), opening another page from מקורות, a citation, or `+ הוספת עמוד` asks to confirm discarding unsaved changes.
-- Page editor (`DocEditor`) has a formatting toolbar: bold / italic / underline, H1 / H2 / p, bullet & numbered lists, and link / unlink (plus paste from Word/Docs as before). The editor fills the left panel height; the import/save footer stays pinned at the bottom and only the body area scrolls.
+- Page editor (`DocEditor`) has a formatting toolbar: bold / italic / underline, H1 / H2 / p, bullet & numbered lists, align right / left, and link / unlink (plus paste from Word/Docs as before). Alignment (`src/lib/editorAlign.ts`) sets `style="text-align: left|right"` on the paragraphs, headings or list items in the selection; the display sanitizer (`sanitizeDocHtml`) keeps only that style (also from pasted Word/Docs HTML and the old `align` attribute) and drops center/justify. Word export writes it as `w:jc` `end` / `start`, because every exported paragraph is right-to-left; OneNote import does not bring alignment in (mammoth drops it). The editor fills the left panel height; the import/save footer stays pinned at the bottom and only the body area scrolls.
 - `+ הוספת נושא` opens an inline name field (Enter to save); `+ הוספת עמוד` opens the editor for the active topic.
 - Topic ⋮ menu: שינוי שם (inline rename) and מחיקה (red trash icon; docs move to ללא תיקייה). Double-click a topic name also renames.
 - Load/create API failures show a red banner above the workspace (not only inside the document viewer).
@@ -100,12 +100,13 @@ Pages are short step-by-step guides, so chunks are used to **find** pages and th
    - A **different system** than the page's (e.g. Zoom vs. Panopto) is not a small detail — no transferring procedures between systems.
    - Refuse with the fixed `REFUSAL_SENTENCE` only when no page explains the action/topic. `isRefusal` treats an answer as a refusal only when it is essentially that sentence alone, so partial answers keep their sources.
 8. **Citations** (`askCitations.ts`): normalize variants (`[1, 2]`, `[מסמך 1]`, `[מסמך 1: title]` → `[1][2]`), drop markers for pages not sent, renumber cited pages by first appearance, collapse repeats. Assistant messages in the history have markers stripped before reuse.
-9. Return `{ answer, sources, cited }`:
+9. **Link labels** (`askLinks.ts`): the model copies addresses as plain text (the prompt forbids Markdown so it does not mistype them). The server then rewrites every address that has link text in the pages sent — `text (url)`, `(url)` or a bare `url` — into `[text](url)`, using the text from the page HTML (first page in rank order wins; percent-encoding and a trailing slash are ignored when matching). Addresses with no link text stay bare, and the chat shows them as the site name (`tau.ac.il`) with the full address on hover. Assistant messages in the history are turned back into `text (url)` before reuse.
+10. Return `{ answer, sources, cited }`:
    - `cited: true` → `sources` are **only the cited pages**, `[n]` = `sources[n-1]`, so `[1]` is the first cited page.
    - Refusal sentence → `sources: []`, `cited: false`.
    - Model answered without any valid marker → `sources` = all pages sent (fallback), `cited: false`, logged as `vs_answer_uncited`.
    - Each source: `{ documentId, title, folderName, excerpt (best chunk, ≤ 400 chars), similarity }`.
-10. **UI** (`AskPage.tsx`, `src/lib/citations.ts`): `[n]` markers render as small inline chips; the source row under the answer shows `n · title`. Clicking either opens the page in the left column instantly from the page list already loaded in `App.tsx` (fetched via `getDocument` only if the page is not loaded yet). When `cited` is true, the **first cited page opens automatically** — skipped if the editor is open at the moment the answer arrives (`App.tsx`, `editModeRef`). Images stay in the opened page (answers link to pages, no inline screenshots).
+11. **UI** (`AskPage.tsx`, `src/lib/citations.ts`): `[n]` markers render as small inline chips; the source row under the answer shows `n · title`. Clicking either opens the page in the left column instantly from the page list already loaded in `App.tsx` (fetched via `getDocument` only if the page is not loaded yet). When `cited` is true, the **first cited page opens automatically** — skipped if the editor is open at the moment the answer arrives (`App.tsx`, `editModeRef`). Images stay in the opened page (answers link to pages, no inline screenshots).
 
 Tuning constants live at the top of `server/askHandler.ts`.
 
@@ -152,6 +153,10 @@ pnpm --filter virtual-support eval    # re-test set from ask_eval_cases (see Ask
 
 `listFolders`, `createFolder`, `renameFolder`, `deleteFolder`, `listDocuments`, `getDocument`, `createDocument`, `updateDocument`, `indexDocument`, `deleteDocument`, `uploadImage`, `rateAnswer`.
 
+**Limits** (constants at the top of `server/dataHandler.ts`): folder name 200 chars, page title 300 chars, page body 1,000,000 chars; images PNG / JPEG / GIF / WebP only, up to 10 MB (same as the `doc-images` bucket; in practice Vercel's ~4.5 MB request cap is lower).
+
+**Errors.** Bad input (`DataActionError` in `server/dataErrors.ts`) returns its message with status 400 (404 for a missing page). Any other failure (database, storage, indexing) is logged as `vs_data_failed` and returns a plain Hebrew message with status 500, so database details never reach the browser. Local `vite dev` (`vite.config.ts`) still returns raw messages, for debugging.
+
 ## Env
 
 See `.env.example`.
@@ -173,9 +178,9 @@ Vite middleware proxies `/api/data`, `/api/ask`, `/api/chat` with the same Platf
 
 ## Deploy
 
-1. Create Supabase project; apply `supabase/migrations/001_init.sql`, then `002_hybrid_search.sql`, then `003_ask_log.sql`.
+1. Create Supabase project; apply `supabase/migrations/001_init.sql`, then `002_hybrid_search.sql`, then `003_ask_log.sql`, then `004_ask_metrics.sql` (admin dashboard metrics).
 2. Apply Course-Builder migrations `012_add_dictionary_tool.sql` (tool allowlist, including `virtual-support`) and `014_seed_virtual_support_groups.sql` (group grants).
-3. Vercel project root `apps/virtual-support`; include source outside root; link shared `OPENAI_API_KEY` + Platform env + `VS_*`.
+3. Vercel project root `apps/virtual-support`; include source outside root; link shared `OPENAI_API_KEY` + Platform env + `VS_*`. `vercel.json` pins functions to `dub1` (same as the other apps) and gives `api/ask.ts` and `api/data.ts` (indexing) 60 s.
 4. Set hub `tools.config.ts` `url` to the live hostname if it differs from the placeholder.
 
 ## Admin dashboard (Stage A)
@@ -183,7 +188,7 @@ Vite middleware proxies `/api/data`, `/api/ask`, `/api/chat` with the same Platf
 Tab **דשבורד** next to **מסמכים וצ׳אט**, shown only to members of the platform Admin group (`admin-all-tools`). The browser hides the tab (`useIsAdmin` in `src/lib/metricsClient.ts`); `/api/admin-metrics` re-checks with `assertUserIsAdmin` (dev: `requireVsPlatformAuth(..., { requireAdmin: true })`) and returns 403 otherwise. The page is lazy-loaded so recharts is only downloaded by admins.
 
 - **Data:** every Ask writes `latency_ms` per stage (rewrite / embed / search / answer / total), token `usage` per model call, `input_tokens` / `output_tokens` / `embed_tokens`, `cost_usd`, and failed requests as `outcome = 'error'` with `error_message` (`<stage>: <message>`). Migration `004_ask_metrics.sql`. Rows from before 004 count in volume/feedback but not in latency/token/cost charts.
-- **Cost:** estimated from `server/pricing.ts` (USD per 1M tokens). Prices are unverified — check OpenAI's pricing page and update when models change.
+- **Cost:** estimated from `server/pricing.ts` (USD per 1M tokens). `gpt-4o` and `gpt-4o-mini` prices verified against OpenAI's pricing page on 2026-12-09; the `text-embedding-3-small` price is still unverified. Check again and update when models change. Cached-input discounts are not counted.
 - **Aggregation:** `server/dashboardMetrics.ts` (pure, tested) over ask_log rows for 7 / 30 / 90 days, bucketed by Israel day. Rephrase = next question in the same chat within 2 minutes (same rule as `ask_log_review`). Breakdowns use the folder/document of the first cited page (else first page sent).
 - **Rows:** 1 health (volume, error rate, P50/P95 per stage with a 5s line, cost per question) · 2 retrieval (no-match rate, median best similarity, median top RRF, index freshness = docs whose `content_hash` is missing or no longer matches title+body) · 3 quality (abstention + uncited rate with pipeline-version release markers) · 4 users (👎 and rephrase rate, by topic and document, plus a **תשובות שקיבלו 👎** list of question / answer / optional `vote_comment`, newest first, capped at 100 server-side, UI shows 5 at a time with **הצג עוד**) · tokens and cost (tokens per model per day, cost per day, cost per question, by model and stage).
 - **Not yet (Stage B/C):** judge scores (faithfulness, citation support, context recall/precision), nightly golden-set run, alerts, full review queue, drill-down, release gate, escalations.

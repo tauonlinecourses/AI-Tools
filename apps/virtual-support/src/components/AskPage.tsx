@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Spinner } from "@workspace/ui";
 import { askQuestion, rateAnswer } from "../lib/dataClient";
 import { splitCitations } from "../lib/citations";
-import { displayUrl, splitLinks } from "../lib/links";
+import { displayUrl, hostLabel, splitLinks } from "../lib/links";
 import type { AskSource, ChatTurn, Vote } from "../lib/types";
 
 interface AskPageProps {
@@ -49,10 +49,11 @@ function TextWithLinks({ text }: { text: string }) {
             href={seg.url}
             target="_blank"
             rel="noopener noreferrer"
+            title={displayUrl(seg.url)}
             dir={seg.label ? "auto" : "ltr"}
             className="text-blue-700 underline [overflow-wrap:anywhere] [unicode-bidi:isolate] hover:text-blue-800"
           >
-            {seg.label ?? displayUrl(seg.url)}
+            {seg.label ?? hostLabel(seg.url)}
           </a>
         )
       )}

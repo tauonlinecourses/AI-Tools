@@ -230,6 +230,8 @@ function patchRunProps(rPr: string, hebrew: boolean): string {
 /**
  * Make every paragraph right-to-left (right-aligned, like a OneNote Hebrew
  * export), mark Hebrew runs RTL, and make tables read right-to-left.
+ * Left/right alignment from the editor becomes end/start: in a right-to-left
+ * paragraph Word reads "left"/"right" as start/end, which would mirror it.
  * Takes and returns word/document.xml text.
  */
 export function applyRtlToDocumentXml(xml: string): string {
@@ -243,6 +245,15 @@ export function applyRtlToDocumentXml(xml: string): string {
       return `${open}<w:pPr>${insertInOrder(pPrBody, "<w:bidi/>", AFTER_BIDI)}</w:pPr>`;
     }
   );
+
+  // Alignment: every paragraph is now bidi, so use start (right) / end (left).
+  out = out.replace(/<w:pPr>([\s\S]*?)<\/w:pPr>/g, (_m, body: string) => {
+    const fixed = body.replace(
+      /<w:jc w:val="(left|right)"\s*\/>/g,
+      (_jc, side: string) => `<w:jc w:val="${side === "left" ? "end" : "start"}"/>`
+    );
+    return `<w:pPr>${fixed}</w:pPr>`;
+  });
 
   // Runs: complex-script twins + <w:rtl/> on runs with Hebrew text.
   out = out.replace(/<w:r(\s[^>]*)?>([\s\S]*?)<\/w:r>/g, (m, attrs: string | undefined, inner: string) => {

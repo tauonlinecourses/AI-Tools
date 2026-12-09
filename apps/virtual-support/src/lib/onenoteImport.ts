@@ -157,6 +157,16 @@ export function oneNoteTimestamp(dateLine: string, timeLine: string): string | n
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
+/** Same as MAX_TITLE_CHARS in server/dataHandler.ts; longer titles are refused. */
+export const MAX_IMPORT_TITLE_CHARS = 300;
+
+/** Cut a title to MAX_IMPORT_TITLE_CHARS, ending with "…" when shortened. */
+export function shortenTitle(title: string): string {
+  const chars = Array.from(title); // by code point, so no half emoji
+  if (chars.length <= MAX_IMPORT_TITLE_CHARS) return title;
+  return `${chars.slice(0, MAX_IMPORT_TITLE_CHARS - 1).join("").trimEnd()}…`;
+}
+
 /** Split mammoth's HTML for a whole section into pages (browser only). */
 export function splitOneNoteHtml(html: string): OneNotePage[] {
   const doc = new DOMParser().parseFromString(`<div>${html}</div>`, "text/html");
@@ -171,8 +181,15 @@ export function splitOneNoteHtml(html: string): OneNotePage[] {
     const next = starts[n + 1];
     const bodyTo = next ? next.titleIndex ?? next.dateIndex : blocks.length;
     const body = blocks.slice(bodyFrom, bodyTo);
-    const title =
+    const fullTitle =
       start.titleIndex !== null ? clean(texts[start.titleIndex]!) : "";
+    const title = shortenTitle(fullTitle);
+    if (title !== fullTitle) {
+      // Not a real title (often the last paragraph of the page before, when
+      // this page had none). Keep the whole paragraph as the body's first
+      // block so no text is lost.
+      body.unshift(blocks[start.titleIndex!]!);
+    }
     return {
       title: title || "ללא כותרת",
       html: body.map((b) => b.outerHTML).join(""),

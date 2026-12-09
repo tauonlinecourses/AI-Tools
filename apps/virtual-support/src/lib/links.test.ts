@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { displayUrl, splitLinks } from "./links";
+import { displayUrl, hostLabel, splitLinks } from "./links";
+
+describe("hostLabel", () => {
+  it("shows the site name without www.", () => {
+    expect(hostLabel("https://www.tau.ac.il/students/guide?x=1")).toBe("tau.ac.il");
+    expect(hostLabel("https://zoom.us/j/123")).toBe("zoom.us");
+  });
+
+  it("falls back to the address when it does not parse", () => {
+    expect(hostLabel("https://")).toBe("https://");
+  });
+});
 
 describe("splitLinks", () => {
   it("returns plain text unchanged when there is no link", () => {

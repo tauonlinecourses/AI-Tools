@@ -140,7 +140,7 @@ Repo SQL lives under each app’s `supabase/migrations/`. Many historical change
 |---|---|---|
 | Course-Builder (Platform Auth + CB data) | `qpctlsahnyarmrmeplpl` | Verified |
 | Tau-Support | `gfatxeznxjplrljcohog` | Verified |
-| Virtual Support | `qzjaymstjgwguagqtdit` | **Not verified** (no MCP permission for this project) |
+| Virtual Support | `qzjaymstjgwguagqtdit` | RLS verified manually in SQL editor (2026-12-09); no agent MCP permission for this project |
 
 ### Course-Builder — live-verified (2026-11-26)
 
@@ -186,9 +186,18 @@ RLS is **enabled** on all public tables; **`pg_policies` is empty** (deny-by-def
 | `011_question_categories.sql` | `question_embeddings.category`, `category_key` |
 | `012_courses_forum_topic_id.sql` | `courses.forum_topic_id` |
 
-### Virtual Support — repo only (not live-verified)
+### Virtual Support — RLS live-verified (2026-12-09)
 
-Expected files (apply in order on project `qzjaymstjgwguagqtdit`): `001_init.sql` (folders, documents, doc_chunks, match RPC, doc-images bucket; RLS locked), `002_hybrid_search.sql`, `003_ask_log.sql`, `004_ask_metrics.sql`. Re-check in the Supabase SQL editor or grant the agent MCP access to that project before treating them as applied.
+Checked by hand in the Supabase SQL editor (the agent has no MCP access to this project). RLS is **enabled** on every public table (`folders`, `documents`, `doc_chunks`, `ask_log`, `ask_eval_cases`); **`pg_policies` has no `public` rows** (deny-by-default for anon/authenticated — BFF uses `service_role`). The only policy is `storage.objects` → `doc_images_public_read` (SELECT for anon/authenticated), which is intended: page images are public by URL.
+
+| Repo file | Live evidence |
+|---|---|
+| `001_init.sql` | `folders`, `documents`, `doc_chunks` with RLS on; `match_doc_chunks` EXECUTE denied to anon/authenticated; `doc_images_public_read` storage policy |
+| `002_hybrid_search.sql` | `match_doc_chunks_hybrid` exists; EXECUTE denied to anon/authenticated |
+| `003_ask_log.sql` | `ask_log`, `ask_eval_cases` with RLS on; `ask_log_review` SELECT denied to anon/authenticated |
+| `004_ask_metrics.sql` | `ask_log.latency_ms`, `cost_usd`, `error_message` present |
+
+Apply in order on a new project: `001_init.sql` → `002_hybrid_search.sql` → `003_ask_log.sql` → `004_ask_metrics.sql`.
 
 ## Access-control audit (what blocks unauthenticated / unauthorized use)
 

@@ -7,8 +7,30 @@
 import { createVsServiceClient } from "./vsSupabase.js";
 import { reindexDocument } from "./chunkAndEmbed.js";
 import { documentContentHash } from "./docPlainText.js";
+import { DataActionError } from "./dataErrors.js";
 
 const DOC_IMAGES_BUCKET = "doc-images";
+
+// Input limits. Vercel also caps a request body at ~4.5 MB, so the page body
+// limit stays well under that (Hebrew is 2 bytes per char in UTF-8).
+export const MAX_FOLDER_NAME_CHARS = 200;
+export const MAX_TITLE_CHARS = 300;
+export const MAX_BODY_CHARS = 1_000_000;
+/** Same as the doc-images bucket's file_size_limit (001_init.sql). */
+export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+/** Same as the doc-images bucket's allowed_mime_types (001_init.sql). */
+const ALLOWED_IMAGE_MIMES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+]);
+
+function checkLength(value: string, max: number, label: string): void {
+  if (value.length > max) {
+    throw new DataActionError(`${label} is too long (max ${max} characters)`);
+  }
+}
 
 export type FolderRow = {
   id: string;
@@ -90,7 +112,8 @@ export async function runDataAction(
 
     case "createFolder": {
       const name = str(p.name).trim();
-      if (!name) throw new Error("Folder name is required");
+      if (!name) throw new DataActionError("Folder name is required");
+      checkLength(name, MAX_FOLDER_NAME_CHARS, "Folder name");
       const { data: maxRow } = await client
         .from("folders")
         .select("position")
@@ -110,8 +133,9 @@ export async function runDataAction(
     case "renameFolder": {
       const id = str(p.id);
       const name = str(p.name).trim();
-      if (!id) throw new Error("Folder id is required");
-      if (!name) throw new Error("Folder name is required");
+      if (!id) throw new DataActionError("Folder id is required");
+      if (!name) throw new DataActionError("Folder name is required");
+      checkLength(name, MAX_FOLDER_NAME_CHARS, "Folder name");
       const { data, error } = await client
         .from("folders")
         .update({ name })
@@ -124,7 +148,7 @@ export async function runDataAction(
 
     case "deleteFolder": {
       const id = str(p.id);
-      if (!id) throw new Error("Folder id is required");
+      if (!id) throw new DataActionError("Folder id is required");
       // Move documents to unfiled, then delete folder.
       const { error: moveErr } = await client
         .from("documents")
@@ -148,14 +172,14 @@ export async function runDataAction(
 
     case "getDocument": {
       const id = str(p.id);
-      if (!id) throw new Error("Document id is required");
+      if (!id) throw new DataActionError("Document id is required");
       const { data, error } = await client
         .from("documents")
         .select("*")
         .eq("id", id)
         .maybeSingle();
       if (error) throw new Error(error.message);
-      if (!data) throw new Error("Document not found");
+      if (!data) throw new DataActionError("Document not found", 404);
       return { ok: true, document: data as DocumentRow };
     }
 
@@ -163,7 +187,9 @@ export async function runDataAction(
       const title = str(p.title).trim();
       const body = str(p.body);
       const folderId = strOrNull(p.folderId);
-      if (!title) throw new Error("Title is required");
+      if (!title) throw new DataActionError("Title is required");
+      checkLength(title, MAX_TITLE_CHARS, "Title");
+      checkLength(body, MAX_BODY_CHARS, "Page body");
 
       const { data: maxRow } = await client
         .from("documents")
@@ -200,8 +226,10 @@ export async function runDataAction(
       const body = str(p.body);
       const folderId =
         "folderId" in p ? strOrNull(p.folderId) : undefined;
-      if (!id) throw new Error("Document id is required");
-      if (!title) throw new Error("Title is required");
+      if (!id) throw new DataActionError("Document id is required");
+      if (!title) throw new DataActionError("Title is required");
+      checkLength(title, MAX_TITLE_CHARS, "Title");
+      checkLength(body, MAX_BODY_CHARS, "Page body");
 
       const content_hash = documentContentHash(title, body);
       const update: Record<string, unknown> = {
@@ -230,14 +258,14 @@ export async function runDataAction(
       // browser right after a save; reads the saved page, so it always
       // indexes the latest version. No-op when the content is unchanged.
       const id = str(p.id);
-      if (!id) throw new Error("Document id is required");
+      if (!id) throw new DataActionError("Document id is required");
       const { data, error } = await client
         .from("documents")
         .select("id, title, body")
         .eq("id", id)
         .maybeSingle();
       if (error) throw new Error(error.message);
-      if (!data) throw new Error("Document not found");
+      if (!data) throw new DataActionError("Document not found", 404);
       try {
         const result = await reindexDocument(client, data.id, data.title, data.body);
         return { ok: true, ...result };
@@ -253,7 +281,7 @@ export async function runDataAction(
 
     case "deleteDocument": {
       const id = str(p.id);
-      if (!id) throw new Error("Document id is required");
+      if (!id) throw new DataActionError("Document id is required");
       // doc_chunks cascade via FK
       const { error } = await client.from("documents").delete().eq("id", id);
       if (error) throw new Error(error.message);
@@ -263,12 +291,27 @@ export async function runDataAction(
     case "uploadImage": {
       const base64 = str(p.base64);
       const mimeRaw = str(p.mime).toLowerCase() || "image/png";
-      if (!base64) throw new Error("base64 is required");
+      if (!base64) throw new DataActionError("base64 is required");
       if (mimeRaw === "image/svg+xml") {
         return { ok: false, message: "SVG uploads are not allowed" };
       }
-      const mime = mimeRaw.startsWith("image/") ? mimeRaw : "image/png";
+      const mime = mimeRaw === "image/jpg" ? "image/jpeg" : mimeRaw;
+      if (!ALLOWED_IMAGE_MIMES.has(mime)) {
+        return {
+          ok: false,
+          message: "Only PNG, JPEG, GIF and WebP images are allowed",
+        };
+      }
       const buffer = Buffer.from(base64, "base64");
+      if (buffer.length === 0) {
+        return { ok: false, message: "The image is empty or not valid base64" };
+      }
+      if (buffer.length > MAX_IMAGE_BYTES) {
+        return {
+          ok: false,
+          message: `The image is too large (max ${MAX_IMAGE_BYTES / 1024 / 1024} MB)`,
+        };
+      }
       const ext = extensionForMime(mime);
       const day = new Date().toISOString().slice(0, 10);
       const id = crypto.randomUUID();
@@ -282,7 +325,10 @@ export async function runDataAction(
           cacheControl: "3600",
         });
       if (error) {
-        return { ok: false, message: error.message };
+        console.error(
+          JSON.stringify({ event: "vs_image_upload_failed", error: error.message })
+        );
+        return { ok: false, message: "Image upload failed" };
       }
 
       const { data } = client.storage
@@ -301,10 +347,10 @@ export async function runDataAction(
     case "rateAnswer": {
       // 👍/👎 on an anonymous ask_log row; vote null clears it.
       const logId = str(p.logId);
-      if (!logId) throw new Error("logId is required");
+      if (!logId) throw new DataActionError("logId is required");
       const vote = p.vote === "up" || p.vote === "down" ? p.vote : null;
       if (p.vote !== null && vote === null) {
-        throw new Error("vote must be 'up', 'down' or null");
+        throw new DataActionError("vote must be 'up', 'down' or null");
       }
       const comment =
         vote === "down" ? str(p.comment).trim().slice(0, 500) || null : null;
@@ -321,6 +367,6 @@ export async function runDataAction(
     }
 
     default:
-      throw new Error(`Unknown action: ${action}`);
+      throw new DataActionError(`Unknown action: ${action}`);
   }
 }

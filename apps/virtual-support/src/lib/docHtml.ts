@@ -27,6 +27,34 @@ const ALLOWED_TAGS = new Set([
   "BLOCKQUOTE",
 ]);
 
+/** Blocks that may keep a left/right alignment (editor buttons, Word paste). */
+const ALIGNABLE_TAGS = new Set([
+  "P",
+  "DIV",
+  "H1",
+  "H2",
+  "H3",
+  "H4",
+  "H5",
+  "H6",
+  "LI",
+  "UL",
+  "OL",
+  "BLOCKQUOTE",
+]);
+
+export type TextAlign = "left" | "right";
+
+/**
+ * Left/right alignment from a style or the old `align` attribute. Other
+ * values (center, justify, start…) are not supported and return null.
+ */
+export function textAlignOf(style: string, alignAttr?: string | null): TextAlign | null {
+  const fromStyle = /(?:^|;)\s*text-align\s*:\s*([a-z-]+)/i.exec(style)?.[1];
+  const value = (fromStyle ?? alignAttr ?? "").trim().toLowerCase();
+  return value === "left" || value === "right" ? value : null;
+}
+
 function parseFontSizePx(style: string): number | null {
   const match = /font-size:\s*([\d.]+)(px|pt|em|rem)/i.exec(style);
   if (!match) return null;
@@ -326,6 +354,13 @@ export function sanitizeDocHtml(
     if (AUTO_DIR_TAGS.has(outTag) && isLatinOnly(out.textContent ?? "")) {
       out.setAttribute("dir", "ltr");
     }
+
+    // The only style kept: left/right alignment, written back in one fixed
+    // form so nothing else from the original style survives.
+    const align = ALIGNABLE_TAGS.has(outTag)
+      ? textAlignOf(style, el.getAttribute("align"))
+      : null;
+    if (align) out.setAttribute("style", `text-align: ${align}`);
 
     if (outTag === "STRONG" && italic) {
       const em = document.createElement("em");
