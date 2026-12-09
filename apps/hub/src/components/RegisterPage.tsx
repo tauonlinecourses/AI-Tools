@@ -18,6 +18,7 @@ export function RegisterPage({ locale }: { locale: Locale }) {
   const [groupsLoading, setGroupsLoading] = useState(true);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [groupId, setGroupId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -29,8 +30,10 @@ export function RegisterPage({ locale }: { locale: Locale }) {
           subtitle: "לאחר ההרשמה מנהל המערכת צריך לאשר אותך",
           email: "אימייל",
           password: "סיסמה",
+          confirmPassword: "אימות סיסמה",
+          passwordMismatch: "הסיסמאות אינן תואמות",
           group: "צוות",
-          groupPlaceholder: "בחר צוות",
+          groupPlaceholder: "בחרו צוות",
           submit: "הרשמה",
           back: "חזרה להתחברות",
           loadError: "לא ניתן לטעון צוותים",
@@ -40,6 +43,8 @@ export function RegisterPage({ locale }: { locale: Locale }) {
           subtitle: "An admin must approve you before you can use the tools",
           email: "Email",
           password: "Password",
+          confirmPassword: "Confirm password",
+          passwordMismatch: "Passwords do not match",
           group: "Team",
           groupPlaceholder: "Select a team",
           submit: "Create account",
@@ -104,9 +109,17 @@ export function RegisterPage({ locale }: { locale: Locale }) {
     );
   }
 
+  // Only flag a mismatch once the user has started typing the confirmation.
+  const passwordsMismatch =
+    confirmPassword.length > 0 && confirmPassword !== password;
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (submitting) return;
+    if (password !== confirmPassword) {
+      setError(t.passwordMismatch);
+      return;
+    }
     setError(null);
     setSubmitting(true);
     try {
@@ -159,6 +172,15 @@ export function RegisterPage({ locale }: { locale: Locale }) {
             onChange={(e) => setPassword(e.target.value)}
             disabled={submitting}
           />
+          <Input
+            label={t.confirmPassword}
+            type="password"
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            disabled={submitting}
+            error={passwordsMismatch ? t.passwordMismatch : undefined}
+          />
           <div className="flex flex-col gap-1.5">
             <label className="text-sm font-semibold text-surface-900">
               {t.group}
@@ -189,7 +211,12 @@ export function RegisterPage({ locale }: { locale: Locale }) {
           <Button
             type="submit"
             disabled={
-              submitting || !email || !password || !groupId || groupsLoading
+              submitting ||
+              !email ||
+              !password ||
+              password !== confirmPassword ||
+              !groupId ||
+              groupsLoading
             }
           >
             {submitting ? <Spinner size="sm" /> : t.submit}
