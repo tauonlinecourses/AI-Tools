@@ -44,6 +44,8 @@ export type ChatTurn = {
   sources?: AskSource[];
   logId?: string;
   vote?: Vote | null;
+  /** Error message shown in place of an answer; not saved with the chat. */
+  failed?: boolean;
 };
 
 /** Search-index state of a page after a save (absent = up to date). */

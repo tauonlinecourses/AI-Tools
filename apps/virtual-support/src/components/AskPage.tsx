@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Spinner } from "@workspace/ui";
 import { askQuestion, rateAnswer } from "../lib/dataClient";
 import { splitCitations } from "../lib/citations";
+import { answerCopyText } from "../lib/copyText";
+import { usePersistentChat } from "../lib/usePersistentChat";
+import { NewChatDialog } from "./NewChatDialog";
 import { displayUrl, hostLabel, splitLinks } from "../lib/links";
 import type { AskSource, ChatTurn, Vote } from "../lib/types";
 
@@ -103,6 +106,82 @@ function ThumbIcon({ down = false }: { down?: boolean }) {
       <path d="M7 10v11" />
       <path d="M15 5.9 14 10h5.8a2 2 0 0 1 1.9 2.6l-2.3 7A2 2 0 0 1 17.5 21H7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h2.8a2 2 0 0 0 1.8-1.1L15 2a3 3 0 0 1 0 3.9Z" />
     </svg>
+  );
+}
+
+/**
+ * Copies the answer text only: no citation numbers, sources list or URLs.
+ * Shows a check mark for a moment after copying.
+ */
+function CopyAnswerButton({ content }: { content: string }) {
+  const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
+  const resetTimer = useRef<number | undefined>(undefined);
+
+  useEffect(() => () => window.clearTimeout(resetTimer.current), []);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(answerCopyText(content));
+      setStatus("copied");
+    } catch {
+      setStatus("failed");
+    }
+    window.clearTimeout(resetTimer.current);
+    resetTimer.current = window.setTimeout(() => setStatus("idle"), 2000);
+  };
+
+  const label =
+    status === "copied"
+      ? "הועתק"
+      : status === "failed"
+        ? "ההעתקה נכשלה"
+        : "העתקת התשובה";
+
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={() => void copy()}
+      className={`inline-flex h-8 items-center justify-center rounded-full transition-colors ${
+        status === "copied"
+          ? "gap-1 whitespace-nowrap bg-surface-100 px-3 text-xs font-medium text-surface-700"
+          : "w-8 text-surface-400 hover:bg-surface-100 hover:text-surface-700"
+      }`}
+    >
+      {status === "copied" ? (
+        <>
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="h-3.5 w-3.5"
+            aria-hidden
+          >
+            <path d="M20 6 9 17l-5-5" />
+          </svg>
+          {/* Polite live region: screen readers announce the copy too. */}
+          <span aria-live="polite">{label}</span>
+        </>
+      ) : (
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.8}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="h-4 w-4"
+          aria-hidden
+        >
+          <rect x="9" y="9" width="12" height="12" rx="2" />
+          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+        </svg>
+      )}
+    </button>
   );
 }
 
@@ -211,13 +290,12 @@ function AnswerFeedback({
 }
 
 export function AskPage({ onOpenDocument }: AskPageProps) {
-  const [turns, setTurns] = useState<ChatTurn[]>([]);
+  const { turns, setTurns, sessionId, startNewChat } = usePersistentChat();
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmNewChat, setConfirmNewChat] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
-  // Random per page load; only groups this chat's questions in the log (anonymous).
-  const sessionId = useMemo(() => crypto.randomUUID(), []);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -265,18 +343,19 @@ export function AskPage({ onOpenDocument }: AskPageProps) {
         {
           role: "assistant",
           content: "אירעה שגיאה בעיבוד השאלה. נסו שוב.",
+          failed: true,
         },
       ]);
     } finally {
       setBusy(false);
     }
-  }, [busy, input, openSource, sessionId, turns]);
+  }, [busy, input, openSource, sessionId, setTurns, turns]);
 
   const setTurnVote = useCallback((index: number, vote: Vote | null) => {
     setTurns((prev) =>
       prev.map((t, i) => (i === index ? { ...t, vote } : t))
     );
-  }, []);
+  }, [setTurns]);
 
   const handleVote = useCallback(
     async (index: number, logId: string, vote: Vote | null, prev: Vote | null) => {
@@ -328,7 +407,10 @@ export function AskPage({ onOpenDocument }: AskPageProps) {
                   <p className="whitespace-pre-wrap">{turn.content}</p>
                 </div>
               ) : (
-                <div className="text-surface-900">
+                <div className="relative pl-10 text-surface-900">
+                  <div className="absolute left-0 top-0">
+                    <CopyAnswerButton content={turn.content} />
+                  </div>
                   <AnswerText
                     turn={turn}
                     onOpenSource={(s) => openSource(s)}
@@ -383,6 +465,31 @@ export function AskPage({ onOpenDocument }: AskPageProps) {
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#f8f9fa] via-[#f8f9fa]/95 to-transparent px-4 pb-3 pt-10 sm:px-8">
         <div className="pointer-events-auto mx-auto max-w-3xl px-1">
+          {turns.length > 0 ? (
+            <div className="mb-2 flex justify-center">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setConfirmNewChat(true)}
+                className="inline-flex h-7 items-center gap-1 rounded-full border border-surface-200 bg-white px-3 text-xs text-surface-700 transition-colors hover:bg-surface-100 disabled:opacity-40"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="h-3.5 w-3.5"
+                  aria-hidden
+                >
+                  <path d="M12 5v14" />
+                  <path d="M5 12h14" />
+                </svg>
+                פתיחת צ׳אט חדש
+              </button>
+            </div>
+          ) : null}
           {error ? (
             <p className="mb-2 text-center text-xs text-danger">{error}</p>
           ) : null}
@@ -427,6 +534,16 @@ export function AskPage({ onOpenDocument }: AskPageProps) {
           </p>
         </div>
       </div>
+      {confirmNewChat ? (
+        <NewChatDialog
+          onClose={() => setConfirmNewChat(false)}
+          onConfirm={() => {
+            setConfirmNewChat(false);
+            setError(null);
+            startNewChat();
+          }}
+        />
+      ) : null}
     </div>
   );
 }
