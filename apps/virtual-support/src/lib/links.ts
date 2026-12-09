@@ -38,6 +38,19 @@ export function displayUrl(url: string): string {
   }
 }
 
+/**
+ * Short label for a link with no text of its own: the site name without
+ * "www." (e.g. "tau.ac.il"). The full address stays on hover.
+ */
+export function hostLabel(url: string): string {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./i, "");
+    return host || displayUrl(url);
+  } catch {
+    return displayUrl(url);
+  }
+}
+
 export function splitLinks(text: string): LinkSegment[] {
   const segments: LinkSegment[] = [];
   const pushText = (t: string) => {

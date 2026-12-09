@@ -22,6 +22,11 @@ import {
   REFUSAL_SENTENCE,
   stripCitationMarkers,
 } from "./askCitations.js";
+import {
+  collectLinkLabels,
+  labelAnswerLinks,
+  unlabelAnswerLinks,
+} from "./askLinks.js";
 
 export type AskMessage = {
   role: "user" | "assistant";
@@ -74,7 +79,7 @@ const REWRITE_TASK: TaskId = "virtual-support.rewrite-followup";
  * Stored on every ask_log row. Bump when the prompt, models or retrieval
  * settings change, so logs/evals can be compared before vs after.
  */
-export const PIPELINE_VERSION = "stage3-2026-12-02-what-is";
+export const PIPELINE_VERSION = "stage3-2026-12-09-link-labels";
 
 const NO_MATCH_ANSWER =
   "לא מצאתי מידע רלוונטי במאגר המסמכים לשאלה הזו. נסו לנסח מחדש, או בדקו שמסמך מתאים קיים במערכת.";
@@ -175,8 +180,10 @@ function cleanHistory(history: AskMessage[] | undefined): ChatMessage[] {
     .map((m) => ({
       role: m.role,
       // Old answers' [n] refer to that turn's sources, not this turn's pages.
+      // Links go back to the pages' "text (url)" form: the prompt forbids
+      // Markdown, so the model should not see it in its own past answers.
       content: (m.role === "assistant"
-        ? stripCitationMarkers(m.content)
+        ? stripCitationMarkers(unlabelAnswerLinks(m.content))
         : m.content
       ).slice(0, MAX_HISTORY_CHARS),
     }))
@@ -224,7 +231,11 @@ export async function rewriteQuestion(
   }
 }
 
-export type RetrievedPage = RankedPage & ContextPage;
+export type RetrievedPage = RankedPage &
+  ContextPage & {
+    /** Stored page HTML; only used to find link text for answer links. */
+    body: string;
+  };
 
 export type RetrievalResult = {
   searchQuery: string;
@@ -315,6 +326,7 @@ async function searchAndHydrate(
       folderName: folderId ? folderNameById.get(folderId) ?? null : null,
       // Keep link addresses so the model can give them to the user.
       text: htmlToPlainText((doc.body as string) ?? "", { keepLinks: true }),
+      body: (doc.body as string) ?? "",
     });
   }
 
@@ -418,12 +430,17 @@ export async function askDetailed(
   if (decision.outcome === "uncited") {
     console.warn(JSON.stringify({ event: "vs_answer_uncited" }));
   }
+  // Show link text from the pages instead of bare addresses.
+  const answer = labelAnswerLinks(
+    decision.answer,
+    collectLinkLabels(sentPages.map((p) => p.body))
+  );
   return {
     ...base,
     pagesSent,
     outcome: decision.outcome,
     modelAnswer: decision.modelAnswer,
-    result: { answer: decision.answer, sources: decision.sources, cited: decision.cited },
+    result: { answer, sources: decision.sources, cited: decision.cited },
   };
 }
 
