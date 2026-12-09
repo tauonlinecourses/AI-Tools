@@ -2,6 +2,11 @@
   "installCommand": "cd ../.. && pnpm install",
   "buildCommand": "cd ../.. && pnpm --filter @workspace/auth build && pnpm --filter @workspace/ai-client build && pnpm build --filter virtual-support",
   "outputDirectory": "dist",
+  "regions": ["dub1"],
+  "functions": {
+    "api/ask.ts": { "maxDuration": 60 },
+    "api/data.ts": { "maxDuration": 60 }
+  },
   "ignoreCommand": "sh ../../scripts/vercel-ignore.sh",
   "headers": [
     {
