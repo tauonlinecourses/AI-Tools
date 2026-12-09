@@ -16,6 +16,8 @@ import {
   sanitizeDocHtml,
 } from "../lib/docHtml";
 import { uploadDataImages, uploadPastedImage } from "../lib/docImages";
+import { applyTextAlign, blocksInRange, textAlignAt } from "../lib/editorAlign";
+import type { TextAlign } from "../lib/docHtml";
 import type { Document, Folder } from "../lib/types";
 import { ViewerExpandButton } from "./ViewerExpandButton";
 
@@ -36,6 +38,8 @@ type EditorMarks = {
   ul: boolean;
   ol: boolean;
   block: "p" | "h1" | "h2" | "h3" | "h4" | "";
+  /** Side the current line lines up on; null when the cursor is outside. */
+  align: TextAlign | null;
 };
 
 const EMPTY_MARKS: EditorMarks = {
@@ -45,7 +49,16 @@ const EMPTY_MARKS: EditorMarks = {
   ul: false,
   ol: false,
   block: "",
+  align: null,
 };
+
+/** Set alignment, or else the side the text direction lines it up on. */
+function effectiveAlign(node: Node | null, root: HTMLElement): TextAlign {
+  const explicit = textAlignAt(node, root);
+  if (explicit) return explicit;
+  const el = node instanceof HTMLElement ? node : node?.parentElement ?? root;
+  return getComputedStyle(el).direction === "ltr" ? "left" : "right";
+}
 
 function ToolbarBtn({
   label,
@@ -197,6 +210,7 @@ export function DocEditor({
       ul: document.queryCommandState("insertUnorderedList"),
       ol: document.queryCommandState("insertOrderedList"),
       block,
+      align: effectiveAlign(sel.anchorNode, el),
     });
   }, []);
 
@@ -239,6 +253,27 @@ export function DocEditor({
       } else {
         document.execCommand(command, false, value);
       }
+      refreshMarks();
+    },
+    [busy, uploading, refreshMarks]
+  );
+
+  /** Align the line(s) in the selection to the left or right. */
+  const onAlignMouseDown = useCallback(
+    (align: TextAlign) => (e: ReactMouseEvent<HTMLButtonElement>) => {
+      e.preventDefault(); // keep the selection in the editor
+      const el = editorRef.current;
+      if (!el || busy || uploading) return;
+      el.focus();
+      const sel = document.getSelection();
+      if (!sel || sel.rangeCount === 0 || !el.contains(sel.anchorNode)) return;
+      let blocks = blocksInRange(el, sel.getRangeAt(0));
+      if (blocks.length === 0) {
+        // Typed text with no paragraph around it yet: make one first.
+        document.execCommand("formatBlock", false, "<p>");
+        if (sel.rangeCount > 0) blocks = blocksInRange(el, sel.getRangeAt(0));
+      }
+      applyTextAlign(blocks, align);
       refreshMarks();
     },
     [busy, uploading, refreshMarks]
@@ -539,6 +574,33 @@ export function DocEditor({
               <span className="text-[0.7rem] font-semibold leading-none tracking-tight">
                 123
               </span>
+            </ToolbarBtn>
+            <span className="mx-1 h-5 w-px bg-surface-200" aria-hidden />
+            <ToolbarBtn
+              title="יישור לימין"
+              active={marks.align === "right"}
+              disabled={busy || uploading}
+              onMouseDown={onAlignMouseDown("right")}
+            >
+              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+                <rect x="4" y="5" width="16" height="2" rx="1" />
+                <rect x="10" y="9" width="10" height="2" rx="1" />
+                <rect x="4" y="13" width="16" height="2" rx="1" />
+                <rect x="10" y="17" width="10" height="2" rx="1" />
+              </svg>
+            </ToolbarBtn>
+            <ToolbarBtn
+              title="יישור לשמאל"
+              active={marks.align === "left"}
+              disabled={busy || uploading}
+              onMouseDown={onAlignMouseDown("left")}
+            >
+              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+                <rect x="4" y="5" width="16" height="2" rx="1" />
+                <rect x="4" y="9" width="10" height="2" rx="1" />
+                <rect x="4" y="13" width="16" height="2" rx="1" />
+                <rect x="4" y="17" width="10" height="2" rx="1" />
+              </svg>
             </ToolbarBtn>
             <span className="mx-1 h-5 w-px bg-surface-200" aria-hidden />
             <ToolbarBtn
