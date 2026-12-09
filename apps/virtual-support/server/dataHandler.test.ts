@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   MAX_BODY_CHARS,
   MAX_FOLDER_NAME_CHARS,
@@ -8,12 +8,20 @@ import {
 } from "./dataHandler";
 import { DataActionError } from "./dataErrors";
 
-// The client is created but never reached: every case below fails validation
-// before any database or storage call.
-beforeAll(() => {
-  process.env.VS_SUPABASE_URL = "http://127.0.0.1:1";
-  process.env.VS_SUPABASE_SERVICE_ROLE_KEY = "test-key";
-});
+// Every case below fails validation before any database or storage call, so
+// the client is a stand-in that fails loudly if it is ever used. (A real
+// Supabase client cannot even be created on Node 20, which CI runs.)
+vi.mock("./vsSupabase", () => ({
+  createVsServiceClient: () =>
+    new Proxy(
+      {},
+      {
+        get(_target, prop) {
+          throw new Error(`Test reached the database client (.${String(prop)})`);
+        },
+      }
+    ),
+}));
 
 async function expectInputError(
   action: string,
@@ -26,6 +34,12 @@ async function expectInputError(
 }
 
 describe("runDataAction input checks", () => {
+  it("uses the stand-in client, never a real one", async () => {
+    await expect(runDataAction("listFolders")).rejects.toThrow(
+      /Test reached the database client/
+    );
+  });
+
   it("rejects unknown actions", async () => {
     await expectInputError("dropTable", {});
   });
