@@ -76,10 +76,10 @@ Checks:
 - [ ] RLS enabled on public tables; **no** `anon`/`authenticated` policies (BFF / service_role only) — `008_lock_anon_access.sql`
 - [ ] Feature columns/tables present when using those features: `info_docs.pinned` (`009`), question dashboard tables (`010`), `question_embeddings.category` (`011`), `courses.forum_topic_id` (`012`)
 
-**Virtual Support** (ref `qzjaymstjgwguagqtdit`, https://supabase.com/dashboard/project/qzjaymstjgwguagqtdit) — **not verified via agent MCP** (permission denied). Confirm in the dashboard:
+**Virtual Support** (ref `qzjaymstjgwguagqtdit`, https://supabase.com/dashboard/project/qzjaymstjgwguagqtdit) — **RLS verified live 2026-12-09** by hand in the SQL editor (no agent MCP permission); see [security.md § Virtual Support](./security.md#virtual-support--rls-live-verified-2026-12-09):
 
-- [ ] Migrations `001_init` → `002_hybrid_search` → `003_ask_log` → `004_ask_metrics` applied
-- [ ] RLS locked (no anon/authenticated data policies); BFF uses `VS_SUPABASE_SERVICE_ROLE_KEY`
+- [x] Migrations `001_init` → `002_hybrid_search` → `003_ask_log` → `004_ask_metrics` applied (tables, RPCs and `ask_log` metric columns present)
+- [x] RLS locked: RLS on all public tables, no anon/authenticated data policies; `match_doc_chunks*` RPCs and `ask_log_review` denied to anon/authenticated. Only policy is the intended `doc_images_public_read` on storage
 
 ---
 
