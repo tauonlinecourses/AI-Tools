@@ -264,7 +264,8 @@ export async function categorizeBatch(
   try {
     const answers = parseIndexedAnswers(
       await serverChat({
-        // gpt-4o-mini (see the task registry): tested at 83% on 18 hand-labeled rows.
+        // Model: see the task registry. The 83% score on 18 hand-labeled rows was
+        // measured on gpt-4o-mini; gpt-6-luna has not been scored yet.
         task: "tau-support.categorize-questions",
         messages: [
           {

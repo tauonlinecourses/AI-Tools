@@ -3,17 +3,19 @@
  *
  * Check https://openai.com/api/pricing and update when prices or models
  * change — cost_usd is stored per row, so old rows keep old prices.
- * Cached-input discounts are not counted, so estimates can run slightly high.
+ * Cached-input discounts and cache-write surcharges are not counted, so
+ * estimates can be slightly off.
  */
 export const PRICES_PER_MILLION: Record<
   string,
   { input: number; output: number }
 > = {
-  // Verified against OpenAI's pricing page on 2026-12-09.
+  // Verified against OpenAI's pricing page on 2026-12-16.
+  "gpt-6-luna": { input: 0.1, output: 0.5 },
+  "text-embedding-3-small": { input: 0.02, output: 0 },
+  // No longer called; kept so usage from before the GPT-6 switch can be priced.
   "gpt-4o": { input: 2.5, output: 10 },
   "gpt-4o-mini": { input: 0.15, output: 0.6 },
-  // UNVERIFIED: not yet checked against OpenAI's pricing page (Embeddings).
-  "text-embedding-3-small": { input: 0.02, output: 0 },
 };
 
 export type ModelUsage = {

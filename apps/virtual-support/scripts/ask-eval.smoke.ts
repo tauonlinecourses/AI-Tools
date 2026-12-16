@@ -2,6 +2,7 @@
  * Re-test the Ask pipeline against the cases in `ask_eval_cases`.
  *
  *   pnpm --filter virtual-support eval
+ *   EVAL_EVERY=3 pnpm --filter virtual-support eval   # cheap: every 3rd curated case only
  *
  * Cases come from two places: the curated set in scripts/eval-cases.json
  * (with categories and follow-up history) and the active rows of
@@ -42,10 +43,17 @@ describe("ask eval", () => {
     const file = JSON.parse(
       readFileSync(join(__dirname, "eval-cases.json"), "utf8")
     ) as { cases: Array<Omit<EvalCase, "note"> & { note?: string }> };
-    const cases: EvalCase[] = [
-      ...file.cases.map((c) => ({ ...c, note: c.note ?? null })),
-      ...((data ?? []) as EvalCase[]).map((c) => ({ ...c, category: "logged" })),
-    ];
+    const every = Math.max(1, Math.floor(Number(process.env.EVAL_EVERY)) || 1);
+    const curated = file.cases.map((c) => ({ ...c, note: c.note ?? null }));
+    // A sampled run skips logged cases: their number grows, and the sample
+    // must stay the same size (and cost) between before/after runs.
+    const cases: EvalCase[] =
+      every > 1
+        ? curated.filter((_, i) => i % every === 0)
+        : [
+            ...curated,
+            ...((data ?? []) as EvalCase[]).map((c) => ({ ...c, category: "logged" })),
+          ];
     expect(cases.length, "no eval cases").toBeGreaterThan(0);
 
     const { data: docs } = await client.from("documents").select("id, title");

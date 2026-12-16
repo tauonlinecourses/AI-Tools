@@ -30,8 +30,8 @@ function post(body: unknown): Request {
 
 /**
  * Snapshots the exact OpenAI request each task sends. The snapshot was
- * recorded before the task registry existed; it must not change unless a
- * change to what OpenAI receives is intended.
+ * last re-recorded for the GPT-6 switch; it must not change unless a change
+ * to what OpenAI receives is intended.
  */
 describe("OpenAI request parity per task", () => {
   beforeEach(() => {

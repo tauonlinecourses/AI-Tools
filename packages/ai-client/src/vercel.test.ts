@@ -90,7 +90,7 @@ describe("createChatRoute", () => {
       res as unknown as VercelResponse
     );
     expect(res.statusCode).toBe(200);
-    expect(JSON.parse(res.body)).toMatchObject({ content: "ok", model: "gpt-4o-mini" });
+    expect(JSON.parse(res.body)).toMatchObject({ content: "ok", model: "gpt-6-luna" });
   });
 
   it("refuses another tool's task even for an authenticated user", async () => {

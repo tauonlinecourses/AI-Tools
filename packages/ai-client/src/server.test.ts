@@ -139,7 +139,7 @@ describe("ai-client handler validation", () => {
       content: "ok",
       usage: { inputTokens: 3, outputTokens: 5 },
       task,
-      model: "gpt-4o",
+      model: "gpt-6-luna",
     });
   });
 
@@ -204,7 +204,7 @@ describe("runChat", () => {
       content: "ok",
       usage: { inputTokens: 3, outputTokens: 5 },
       task,
-      model: "gpt-4o",
+      model: "gpt-6-luna",
     });
   });
 

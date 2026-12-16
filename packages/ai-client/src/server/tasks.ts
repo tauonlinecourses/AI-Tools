@@ -4,7 +4,7 @@
  * This file is browser-safe (no SDK, no env) so callers can import TaskId.
  */
 
-export type ChatModel = "gpt-4o" | "gpt-4o-mini";
+export type ChatModel = "gpt-6-luna";
 
 /** Strict JSON Schema: every property required, no additional properties. */
 export type JsonSchema = {
@@ -44,19 +44,19 @@ export type TaskConfig = {
 export const TASKS = {
   "tau-support.draft-answer": {
     toolIds: ["tau-support"],
-    model: "gpt-4o",
+    model: "gpt-6-luna",
     temperature: 0.2,
     output: { type: "text" },
   },
   "tau-support.rewrite-query": {
     toolIds: ["tau-support"],
-    model: "gpt-4o",
+    model: "gpt-6-luna",
     temperature: 0.1,
     output: { type: "text" },
   },
   "tau-support.suggest-questions": {
     toolIds: ["tau-support"],
-    model: "gpt-4o",
+    model: "gpt-6-luna",
     temperature: 0.4,
     output: {
       type: "json",
@@ -66,7 +66,7 @@ export const TASKS = {
   },
   "tau-support.categorize-questions": {
     toolIds: ["tau-support"],
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     temperature: 0.1,
     output: {
       type: "json",
@@ -78,7 +78,7 @@ export const TASKS = {
   },
   "video-curator.segment-transcript": {
     toolIds: ["video-curator"],
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     temperature: 0,
     output: {
       type: "json",
@@ -99,20 +99,20 @@ export const TASKS = {
   },
   "virtual-support.rewrite-followup": {
     toolIds: ["virtual-support"],
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     temperature: 0,
     output: { type: "text" },
   },
   "virtual-support.answer": {
     toolIds: ["virtual-support"],
-    model: "gpt-4o",
+    model: "gpt-6-luna",
     temperature: 0.1,
     output: { type: "text" },
   },
   /** Drupal Helper Page QA: definite spelling, grammar and punctuation mistakes. */
   "drupal-tool.proofread": {
     toolIds: ["drupal-tool"],
-    model: "gpt-4o",
+    model: "gpt-6-luna",
     temperature: 0,
     output: {
       type: "json",
@@ -135,7 +135,7 @@ export const TASKS = {
   /** Drupal Helper Page QA: does each link open the page its text promises. */
   "drupal-tool.link-match": {
     toolIds: ["drupal-tool"],
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     temperature: 0,
     output: {
       type: "json",
@@ -155,7 +155,7 @@ export const TASKS = {
   /** Drupal Helper Page QA: plain-language requirements in a page spec vs the live page. */
   "drupal-tool.spec-compare": {
     toolIds: ["drupal-tool"],
-    model: "gpt-4o",
+    model: "gpt-6-luna",
     temperature: 0,
     output: {
       type: "json",
@@ -175,7 +175,7 @@ export const TASKS = {
   /** Template task for apps/tool-starter; rename together with TOOL_ID. */
   "tool-starter.example": {
     toolIds: ["your-tool-id"],
-    model: "gpt-4o",
+    model: "gpt-6-luna",
     output: { type: "text" },
   },
 } as const satisfies Record<string, TaskConfig>;

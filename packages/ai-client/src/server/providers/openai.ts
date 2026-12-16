@@ -75,7 +75,10 @@ export async function providerChat(
     const completion = await client.chat.completions.create({
       model: req.model,
       messages,
-      max_tokens: req.maxTokens,
+      // GPT-6 reasons by default. "none" keeps replies fast, stops reasoning from
+      // using up the token limit, and is needed for `temperature` to be accepted.
+      reasoning_effort: "none",
+      max_completion_tokens: req.maxTokens,
       ...(req.temperature !== undefined ? { temperature: req.temperature } : {}),
       ...(req.jsonSchema
         ? {
