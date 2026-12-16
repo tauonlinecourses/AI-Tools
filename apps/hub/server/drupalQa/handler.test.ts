@@ -129,7 +129,7 @@ describe("AI actions", () => {
       content: JSON.stringify({ issues: [{ blockId: "b1", quote: "שלומ", suggestion: "שלום", kind: "spelling", confidence: "high", explanation: "" }] }),
       usage: null,
       task: "drupal-tool.proofread",
-      model: "gpt-4o",
+      model: "gpt-6-luna",
     });
     const res = (await runQaAction({ action: "proofread", blocks: [{ id: "b1", text: "שלומ עולם" }] }, { chat })) as { issues: unknown[] };
     expect(res.issues).toHaveLength(1);

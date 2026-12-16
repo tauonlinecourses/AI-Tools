@@ -2,7 +2,7 @@
  * Ask smoke test against the dev knowledge base (real Supabase + OpenAI).
  *
  *   pnpm --filter virtual-support smoke                 # retrieval only
- *   SMOKE_ANSWER=1 pnpm --filter virtual-support smoke  # also call gpt-4o
+ *   SMOKE_ANSWER=1 pnpm --filter virtual-support smoke  # also call gpt-6-luna
  *
  * Questions are generated from existing pages so the check works on any
  * content: a title question, an exact-term question (a Latin/number word

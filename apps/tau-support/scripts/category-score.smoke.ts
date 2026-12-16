@@ -47,7 +47,7 @@ describe("category score", () => {
         "",
         "Accuracy",
         `  current (dashboard): ${accuracy((r) => r.current)}`,
-        `  gpt-4o-mini:         ${accuracy((r) => r.mini)}`,
+        `  chat model (mini):   ${accuracy((r) => r.mini)}`,
         `  embeddings only:     ${accuracy((r) => r.embedding)}`,
         "",
         `Embeddings by confidence (margin cutoff ${cutoff.toFixed(3)})`,

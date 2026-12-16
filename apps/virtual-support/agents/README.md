@@ -56,7 +56,7 @@ Button **ייצוא** next to **ייבוא מ-OneNote** at the bottom of מקו�
 ```
 Browser (ToolAuthGate toolId=virtual-support)
   → POST /api/data   { action, payload }   → service_role CRUD; indexDocument re-indexes after save
-  → POST /api/ask    { question, history } → rewrite → embed → match_doc_chunks_hybrid → gpt-4o
+  → POST /api/ask    { question, history } → rewrite → embed → match_doc_chunks_hybrid → gpt-6-luna
   → POST /api/chat   (standard ai-client; Ask does not call this from the browser)
 ```
 
@@ -88,13 +88,13 @@ Deleting a folder moves its documents to unfiled, then deletes the folder. Delet
 
 Pages are short step-by-step guides, so chunks are used to **find** pages and the model is given **whole pages**.
 
-1. **Rewrite follow-ups.** If there is chat history, `gpt-4o-mini` rewrites the latest question into a standalone Hebrew question (keeping exact terms). No history → no call; failure → original question.
+1. **Rewrite follow-ups.** If there is chat history, `gpt-6-luna` rewrites the latest question into a standalone Hebrew question (keeping exact terms). No history → no call; failure → original question.
 2. **Keyword terms.** Tokenize the (rewritten) question, drop Hebrew/English stopwords and 1-char tokens, add Hebrew prefix-stripped variants (`והמדפסת` → `המדפסת`, `מדפסת`) and hyphen parts (`ל-VPN` → `vpn`). Postgres has no Hebrew dictionary, so SQL uses the `simple` config.
 3. **Hybrid search.** Embed the question and call `match_doc_chunks_hybrid` (20 chunks, RRF k=60).
 4. **Relevance gate + page ranking.** A chunk counts if cosine similarity > 0.3 **or** it is a strong keyword hit (contains a Latin/number term such as an error code, or ≥ 2 different query words). Relevant chunks are grouped by page; pages ranked by best RRF score; top **4** kept.
 5. If no page passes → Hebrew “not in the knowledge base” message (no answer-model call).
 6. **Context.** Full plain text of each page, numbered `[מסמך n: title (folder)]`, filled in rank order within ~15k chars (ai-client's 16k per-message limit). The page that overflows is truncated (if ≥ 400 chars fit) and lower-ranked pages are dropped.
-7. Call `gpt-4o` via `@workspace/ai-client/server` (temperature 0.1; rewrite uses 0, so the same question gets the same answer/refusal). The system prompt answers only from the pages, quotes procedures step by step as written, and ends **every sentence/step with `[n]`** (the page number). Answer vs. refuse:
+7. Call `gpt-6-luna` via `@workspace/ai-client/server` (temperature 0.1; rewrite uses 0, so the same question gets the same answer/refusal). The system prompt answers only from the pages, quotes procedures step by step as written, and ends **every sentence/step with `[n]`** (the page number). Answer vs. refuse:
    - **Answering is the default** when a page explains the question's main action in the same system — even with different wording, synonyms, or an extra detail the page does not mention (e.g. "קבוצה אחרת").
    - If the user asks about a detail the page does not cover, answer the covered part and add one closing sentence naming exactly what is missing (only for details the user asked about).
    - A **different system** than the page's (e.g. Zoom vs. Panopto) is not a small detail — no transferring procedures between systems.
@@ -147,7 +147,7 @@ pnpm --filter virtual-support smoke   # real dev Supabase + OpenAI; reads .env; 
 pnpm --filter virtual-support eval    # re-test set from ask_eval_cases (see Ask log & feedback); needs 003 migration
 ```
 
-`SMOKE_ANSWER=1` additionally calls `gpt-4o` and prints a full answer.
+`SMOKE_ANSWER=1` additionally calls `gpt-6-luna` and prints a full answer.
 
 ## BFF actions (`/api/data`)
 
@@ -188,7 +188,7 @@ Vite middleware proxies `/api/data`, `/api/ask`, `/api/chat` with the same Platf
 Tab **דשבורד** next to **מסמכים וצ׳אט**, shown only to members of the platform Admin group (`admin-all-tools`). The browser hides the tab (`useIsAdmin` in `src/lib/metricsClient.ts`); `/api/admin-metrics` re-checks with `assertUserIsAdmin` (dev: `requireVsPlatformAuth(..., { requireAdmin: true })`) and returns 403 otherwise. The page is lazy-loaded so recharts is only downloaded by admins.
 
 - **Data:** every Ask writes `latency_ms` per stage (rewrite / embed / search / answer / total), token `usage` per model call, `input_tokens` / `output_tokens` / `embed_tokens`, `cost_usd`, and failed requests as `outcome = 'error'` with `error_message` (`<stage>: <message>`). Migration `004_ask_metrics.sql`. Rows from before 004 count in volume/feedback but not in latency/token/cost charts.
-- **Cost:** estimated from `server/pricing.ts` (USD per 1M tokens). `gpt-4o` and `gpt-4o-mini` prices verified against OpenAI's pricing page on 2026-12-09; the `text-embedding-3-small` price is still unverified. Check again and update when models change. Cached-input discounts are not counted.
+- **Cost:** estimated from `server/pricing.ts` (USD per 1M tokens). `gpt-6-luna` and `text-embedding-3-small` prices verified against OpenAI's pricing page on 2026-12-16. Check again and update when models change. Cached-input discounts and cache-write surcharges are not counted.
 - **Aggregation:** `server/dashboardMetrics.ts` (pure, tested) over ask_log rows for 7 / 30 / 90 days, bucketed by Israel day. Rephrase = next question in the same chat within 2 minutes (same rule as `ask_log_review`). Breakdowns use the folder/document of the first cited page (else first page sent).
 - **Rows:** 1 health (volume, error rate, P50/P95 per stage with a 5s line, cost per question) · 2 retrieval (no-match rate, median best similarity, median top RRF, index freshness = docs whose `content_hash` is missing or no longer matches title+body) · 3 quality (abstention + uncited rate with pipeline-version release markers) · 4 users (👎 and rephrase rate, by topic and document, plus a **תשובות שקיבלו 👎** list of question / answer / optional `vote_comment`, newest first, capped at 100 server-side, UI shows 5 at a time with **הצג עוד**) · tokens and cost (tokens per model per day, cost per day, cost per question, by model and stage).
 - **Not yet (Stage B/C):** judge scores (faithfulness, citation support, context recall/precision), nightly golden-set run, alerts, full review queue, drill-down, release gate, escalations.

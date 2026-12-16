@@ -131,7 +131,7 @@ platform.
   (`DRAFT_MIN_SIMILARITY` on max raw cosine for forum Q↔A;
   `DRAFT_MIN_SIMILARITY_INFO_DOC` slightly lower for official topics), dated
   context block + prefer-info-doc / prefer-newer rule, strict-grounded `aiChat`
-  (`/api/chat`, `gpt-4o`) or refusal. Shared entry points:
+  (`/api/chat`, `gpt-6-luna`) or refusal. Shared entry points:
   `draftAnswerForQuestion(text)` (email paste + general) and
   `draftAnswerForThread` (**נסח טיוטת תשובה**). No posting.
   Email / narrative pastes are AI-rewritten into a short FAQ-shaped search
@@ -200,7 +200,7 @@ platform.
 - `../server/questionDashboard.ts` — Dashboard pipeline, run by the dashboard's **מיון שאלות חדשות** button
   in three steps: embed new questions → sort each new or edited question into
   the closed category list (`src/lib/categoryColors.ts`, which also sets each
-  category's color) with `gpt-4o-mini`, saved so it runs once per question
+  category's color) with `gpt-6-luna`, saved so it runs once per question
   (bump `CATEGORY_PROMPT_VERSION` after editing the prompt to re-sort all) →
   save every question with its category + a UMAP 3D position as the snapshot.
   No similar-question groups. Rule-based posts (אין בעיות / no content /
@@ -590,7 +590,7 @@ action cluster (`draftAnswer.ts`):
 3. Otherwise, a numbered context block of the retrieved Q↔A **and**
    info-doc topics (each line includes similarity % and date when known;
    info docs are labeled **מסמך מידע שימושי**) is sent to
-   `aiChat` (reuses `POST /api/chat`, `gpt-4o`, `temperature 0.2`) with a
+   `aiChat` (reuses `POST /api/chat`, `gpt-6-luna`, `temperature 0.2`) with a
    Hebrew system prompt enforcing **strict grounding**: answer only from the
    retrieved staff answers **and official info docs**, invent nothing,
    prefer **info docs** over conflicting staff answers, else prefer the

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { TASKS, getTask } from "./server/tasks";
 import { PARITY_CASES } from "./parity.fixtures";
 
-const KNOWN_MODELS = new Set(["gpt-4o", "gpt-4o-mini"]);
+const KNOWN_MODELS = new Set(["gpt-6-luna"]);
 
 describe("task registry", () => {
   it("gives every task a known model, owners and an output type", () => {

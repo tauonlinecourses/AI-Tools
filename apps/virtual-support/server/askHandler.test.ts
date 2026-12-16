@@ -68,8 +68,8 @@ describe("rewriteQuestion", () => {
 describe("askDetailed", () => {
   it("rewrites with the follow-up task, answers with the answer task, records usage", async () => {
     runChat
-      .mockResolvedValueOnce(chatReply("איך מאפסים סיסמה?", "gpt-4o-mini"))
-      .mockResolvedValueOnce(chatReply("לוחצים על שכחתי סיסמה. [1]", "gpt-4o"));
+      .mockResolvedValueOnce(chatReply("איך מאפסים סיסמה?", "gpt-6-luna"))
+      .mockResolvedValueOnce(chatReply("לוחצים על שכחתי סיסמה. [1]", "gpt-6-luna"));
     const trace = newTrace();
 
     const details = await askDetailed(
@@ -99,9 +99,9 @@ describe("askDetailed", () => {
     expect(details.result.cited).toBe(true);
     expect(details.result.sources[0]?.title).toBe("איפוס סיסמה");
     expect(trace.usage.map((u) => [u.stage, u.model])).toEqual([
-      ["rewrite", "gpt-4o-mini"],
+      ["rewrite", "gpt-6-luna"],
       ["embed", "text-embedding-3-small"],
-      ["answer", "gpt-4o"],
+      ["answer", "gpt-6-luna"],
     ]);
   });
 

@@ -79,7 +79,7 @@ const REWRITE_TASK: TaskId = "virtual-support.rewrite-followup";
  * Stored on every ask_log row. Bump when the prompt, models or retrieval
  * settings change, so logs/evals can be compared before vs after.
  */
-export const PIPELINE_VERSION = "stage3-2026-12-09-link-labels";
+export const PIPELINE_VERSION = "stage3-2026-12-16-gpt-6-luna";
 
 const NO_MATCH_ANSWER =
   "לא מצאתי מידע רלוונטי במאגר המסמכים לשאלה הזו. נסו לנסח מחדש, או בדקו שמסמך מתאים קיים במערכת.";

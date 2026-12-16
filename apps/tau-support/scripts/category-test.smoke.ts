@@ -6,7 +6,7 @@
  * Read-only: reads the saved dashboard snapshot and question embeddings from
  * Supabase and writes nothing back. Sorts a seeded sample three ways:
  *   current   — the category saved in the dashboard snapshot
- *   mini      — gpt-4o-mini, one answer per question, same prompt as production
+ *   mini      — gpt-6-luna (column keeps its old name), one answer per question, same prompt as production
  *   embedding — closest CATEGORY_DESCRIPTIONS entry, no chat model
  * Writes a CSV (to label) and a summary to category-test-results/ (git-ignored:
  * it holds student post text). Score labels with `category-test:score`.
@@ -43,13 +43,13 @@ import {
 const SAMPLE_SIZE = Number(process.env.CATEGORY_TEST_SIZE) || 200;
 const SAMPLE_SEED = 7;
 const BATCH_SIZE = 40;
-const CHAT_MODEL = "gpt-4o-mini";
+const CHAT_MODEL = "gpt-6-luna";
 const EMBED_MODEL = "text-embedding-3-small";
 const STORED_DIMS = 256;
 const FALLBACK_CATEGORY = "אחר";
 const UNSORTED = "(לא ממוין)";
-/** USD per million tokens, list prices as remembered; not checked at run time. */
-const PRICE = { miniIn: 0.15, miniOut: 0.6, embed: 0.02 };
+/** USD per million tokens, from OpenAI's pricing page on 2026-12-16. */
+const PRICE = { miniIn: 0.1, miniOut: 0.5, embed: 0.02 };
 const FIXED_CATEGORIES = Object.keys(CATEGORY_COLORS);
 
 function env(name: string): string {
@@ -104,7 +104,7 @@ describe("category test", () => {
     );
     const sample = seededShuffle(candidates, SAMPLE_SEED).slice(0, SAMPLE_SIZE);
 
-    // --- gpt-4o-mini, same prompt and input format as production ---
+    // --- gpt-6-luna, same prompt and input format as production ---
     const miniByThread = new Map<string, string>();
     let tokensIn = 0;
     let tokensOut = 0;
@@ -114,6 +114,7 @@ describe("category test", () => {
       try {
         const res = await openai.chat.completions.create({
           model: CHAT_MODEL,
+          reasoning_effort: "none",
           temperature: 0.1,
           response_format: { type: "json_object" },
           messages: [
@@ -245,7 +246,7 @@ describe("category test", () => {
       "Current (dashboard today)",
       table((r) => r.current),
       "",
-      "gpt-4o-mini",
+      "gpt-6-luna",
       table((r) => r.mini),
       "",
       "Embeddings only",

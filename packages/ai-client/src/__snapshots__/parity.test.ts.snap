@@ -2,7 +2,7 @@
 
 exports[`OpenAI request parity per task > drupal-tool.link-match 1`] = `
 {
-  "max_tokens": 4096,
+  "max_completion_tokens": 4096,
   "messages": [
     {
       "content": "link-match system prompt",
@@ -13,7 +13,8 @@ exports[`OpenAI request parity per task > drupal-tool.link-match 1`] = `
       "role": "user",
     },
   ],
-  "model": "gpt-4o-mini",
+  "model": "gpt-6-luna",
+  "reasoning_effort": "none",
   "response_format": {
     "json_schema": {
       "name": "link_verdicts",
@@ -60,7 +61,7 @@ exports[`OpenAI request parity per task > drupal-tool.link-match 1`] = `
 
 exports[`OpenAI request parity per task > drupal-tool.proofread 1`] = `
 {
-  "max_tokens": 4096,
+  "max_completion_tokens": 4096,
   "messages": [
     {
       "content": "proofread system prompt",
@@ -71,7 +72,8 @@ exports[`OpenAI request parity per task > drupal-tool.proofread 1`] = `
       "role": "user",
     },
   ],
-  "model": "gpt-4o",
+  "model": "gpt-6-luna",
+  "reasoning_effort": "none",
   "response_format": {
     "json_schema": {
       "name": "proofread_issues",
@@ -131,7 +133,7 @@ exports[`OpenAI request parity per task > drupal-tool.proofread 1`] = `
 
 exports[`OpenAI request parity per task > drupal-tool.spec-compare 1`] = `
 {
-  "max_tokens": 4096,
+  "max_completion_tokens": 4096,
   "messages": [
     {
       "content": "spec-compare system prompt",
@@ -142,7 +144,8 @@ exports[`OpenAI request parity per task > drupal-tool.spec-compare 1`] = `
       "role": "user",
     },
   ],
-  "model": "gpt-4o",
+  "model": "gpt-6-luna",
+  "reasoning_effort": "none",
   "response_format": {
     "json_schema": {
       "name": "spec_requirements",
@@ -189,7 +192,7 @@ exports[`OpenAI request parity per task > drupal-tool.spec-compare 1`] = `
 
 exports[`OpenAI request parity per task > tau-support.categorize-questions 1`] = `
 {
-  "max_tokens": 4096,
+  "max_completion_tokens": 4096,
   "messages": [
     {
       "content": "categorize-questions system prompt",
@@ -201,7 +204,8 @@ exports[`OpenAI request parity per task > tau-support.categorize-questions 1`] =
       "role": "user",
     },
   ],
-  "model": "gpt-4o-mini",
+  "model": "gpt-6-luna",
+  "reasoning_effort": "none",
   "response_format": {
     "json_schema": {
       "name": "question_categories",
@@ -243,7 +247,7 @@ exports[`OpenAI request parity per task > tau-support.categorize-questions 1`] =
 
 exports[`OpenAI request parity per task > tau-support.draft-answer 1`] = `
 {
-  "max_tokens": 4096,
+  "max_completion_tokens": 4096,
   "messages": [
     {
       "content": "draft-answer system prompt",
@@ -254,14 +258,15 @@ exports[`OpenAI request parity per task > tau-support.draft-answer 1`] = `
       "role": "user",
     },
   ],
-  "model": "gpt-4o",
+  "model": "gpt-6-luna",
+  "reasoning_effort": "none",
   "temperature": 0.2,
 }
 `;
 
 exports[`OpenAI request parity per task > tau-support.rewrite-query 1`] = `
 {
-  "max_tokens": 4096,
+  "max_completion_tokens": 4096,
   "messages": [
     {
       "content": "rewrite-query system prompt",
@@ -273,14 +278,15 @@ exports[`OpenAI request parity per task > tau-support.rewrite-query 1`] = `
       "role": "user",
     },
   ],
-  "model": "gpt-4o",
+  "model": "gpt-6-luna",
+  "reasoning_effort": "none",
   "temperature": 0.1,
 }
 `;
 
 exports[`OpenAI request parity per task > tau-support.suggest-questions 1`] = `
 {
-  "max_tokens": 4096,
+  "max_completion_tokens": 4096,
   "messages": [
     {
       "content": "suggest-questions system prompt",
@@ -291,7 +297,8 @@ exports[`OpenAI request parity per task > tau-support.suggest-questions 1`] = `
       "role": "user",
     },
   ],
-  "model": "gpt-4o",
+  "model": "gpt-6-luna",
+  "reasoning_effort": "none",
   "response_format": {
     "json_schema": {
       "name": "suggested_questions",
@@ -320,20 +327,21 @@ exports[`OpenAI request parity per task > tau-support.suggest-questions 1`] = `
 
 exports[`OpenAI request parity per task > tool-starter.example 1`] = `
 {
-  "max_tokens": 4096,
+  "max_completion_tokens": 4096,
   "messages": [
     {
       "content": "hello",
       "role": "user",
     },
   ],
-  "model": "gpt-4o",
+  "model": "gpt-6-luna",
+  "reasoning_effort": "none",
 }
 `;
 
 exports[`OpenAI request parity per task > video-curator.segment-transcript 1`] = `
 {
-  "max_tokens": 4096,
+  "max_completion_tokens": 4096,
   "messages": [
     {
       "content": "You are a transcript segmentation engine. You only output valid JSON.",
@@ -345,7 +353,8 @@ exports[`OpenAI request parity per task > video-curator.segment-transcript 1`] =
       "role": "user",
     },
   ],
-  "model": "gpt-4o-mini",
+  "model": "gpt-6-luna",
+  "reasoning_effort": "none",
   "response_format": {
     "json_schema": {
       "name": "transcript_sections",
@@ -399,7 +408,7 @@ exports[`OpenAI request parity per task > video-curator.segment-transcript 1`] =
 
 exports[`OpenAI request parity per task > virtual-support.answer 1`] = `
 {
-  "max_tokens": 4096,
+  "max_completion_tokens": 4096,
   "messages": [
     {
       "content": "answer system prompt",
@@ -418,14 +427,15 @@ exports[`OpenAI request parity per task > virtual-support.answer 1`] = `
       "role": "user",
     },
   ],
-  "model": "gpt-4o",
+  "model": "gpt-6-luna",
+  "reasoning_effort": "none",
   "temperature": 0.1,
 }
 `;
 
 exports[`OpenAI request parity per task > virtual-support.rewrite-followup 1`] = `
 {
-  "max_tokens": 4096,
+  "max_completion_tokens": 4096,
   "messages": [
     {
       "content": "rewrite-followup system prompt",
@@ -440,7 +450,8 @@ exports[`OpenAI request parity per task > virtual-support.rewrite-followup 1`] =
       "role": "user",
     },
   ],
-  "model": "gpt-4o-mini",
+  "model": "gpt-6-luna",
+  "reasoning_effort": "none",
   "temperature": 0,
 }
 `;
