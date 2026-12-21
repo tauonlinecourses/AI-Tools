@@ -11,7 +11,7 @@ Agent build instructions live under [`agents/workspace/`](./agents/workspace/REA
 AI-Tools/
 ├── apps/                 ← Applications
 │   ├── hub/              ← Homepage launcher — links to every tool
-│   ├── tool-starter/     ← Template for creating a new tool
+│   ├── tool-starter/     ← Template + agent guide (SKILL.md) for a new in-hub tool
 │   ├── video-curator/    ← Tool for curating video transcripts and exporting clips
 │   ├── course-builder/   ← Course structure and page authoring
 │   ├── mbz-explorer/     ← Explore and work with MBZ packages (hub-hosted)
@@ -63,7 +63,7 @@ flowchart LR
 - **Callers name a task; they never pick settings.** Tools call `aiChat({ task, messages, systemPrompt })` (or `useAI()`) from `@workspace/ai-client/client`. The task registry in `packages/ai-client/src/server/tasks.ts` decides each task's model, temperature and JSON schema, and which tool may run it.
 - **One file holds the key.** `packages/ai-client/src/server/providers/openai.ts` is the **only** file that imports the OpenAI SDK or reads `OPENAI_API_KEY`. It runs in Vercel serverless functions (Node.js runtime).
 - **Routes are one line.** Each AI tool's `api/chat.ts` is `createChatRoute({ toolId, withAuth: withPlatformAuth })`: Platform login, approved status and tool access, then the shared handler. Server code that already passed auth calls `runChat(request, { toolId })`.
-- **AI tools today:** tau-support, video-curator, virtual-support, drupal-tool (Page QA, through the hub route `api/drupal-qa.ts`), plus the tool-starter template. Embeddings are shared from `@workspace/ai-client/server`.
+- **AI tools today:** tau-support, video-curator, virtual-support, drupal-tool (Page QA, through the hub route `api/drupal-qa.ts`). Embeddings are shared from `@workspace/ai-client/server`.
 - **Local dev:** `vite dev` runs each app's real `api/*.ts` handlers through `packages/dev-api`.
 
 See [`agents/workspace/ai-api-flow.md`](agents/workspace/ai-api-flow.md) for the architecture, tests and how to add a task, and [`agents/workspace/06-packages-ai-client.md`](agents/workspace/06-packages-ai-client.md) for the package layout. [`agents/workspace/secure-ai-client.md`](agents/workspace/secure-ai-client.md) is an archived historical migration guide.
@@ -81,20 +81,10 @@ pnpm dev
 
 ## Add a new tool
 
-1. Copy `apps/tool-starter/` → `apps/tool-myname/`
-2. In the copy, set `"name": "tool-myname"` in `package.json`
-3. Pick a free Vite port in `vite.config.ts` (hub `5173`, video-curator `5174`, tool-starter `5175`, course-builder `5176`, mbz-explorer `5177`, tau-support `5178`, dictionary-tool `5179`, virtual-support `5180`, drupal-tool `5181`, next free…)
-4. Build the tool in `src/App.tsx` (keep `PageLayout`)
-   - Using AI: set `TOOL_ID` in `api/chat.ts` and add your tasks to `packages/ai-client/src/server/tasks.ts` (see [`ai-api-flow.md`](agents/workspace/ai-api-flow.md)). No AI: delete `api/chat.ts` and the `@workspace/ai-client` dependency.
-5. Register it in `apps/hub/src/tools.config.ts` with `devUrl` (`http://localhost:<port>`) and a placeholder `url`
-6. Deploy on Vercel (one project per app):
-   - **Root Directory:** `apps/tool-myname`
-   - **Build Command / Install / Output:** already set in the copied `vercel.json` (update the `--filter` name)
-   - Enable **Include source files outside of the Root Directory** (for `packages/*`)
-7. Link the team shared `OPENAI_API_KEY` to the new Vercel project (do not create a duplicate project-level key):
-   - Team Settings → **Environment Variables** (team / Shared — not the project Project tab)
-   - Open shared `OPENAI_API_KEY` → **Edit** → **Link to Projects** → add the new project
-   - Environments: Production (and Preview if needed)
-   - Redeploy the new project after linking
-   - Note: a project-level `OPENAI_API_KEY` overrides the shared one (“Overridden by Project”); remove the project copy if you intend to use Shared
-8. Set the live `url` in `tools.config.ts`. Hub back-links use `HUB_PROD_URL` in `packages/ui/src/hub.ts` (localhost in DEV).
+New tools live **inside the hub** by default (same site and login, no new Vercel project), like `dictionary-tool` and `drupal-tool`.
+
+- **With a coding agent:** ask it to "look at the tool starter and build a new tool in this hub that …". It follows [`apps/tool-starter/SKILL.md`](apps/tool-starter/SKILL.md).
+- **By hand:** follow the same file — it lists every step: copy `apps/tool-starter/`, build the UI, plug it into the hub, permissions (tool id + Supabase migration), optional AI through a hub route, docs and checks.
+- Local ports taken: hub `5173`, video-curator `5174`, tool-starter `5175`, course-builder `5176`, mbz-explorer `5177`, tau-support `5178`, dictionary-tool `5179`, virtual-support `5180`, drupal-tool `5181`.
+
+A **standalone** tool with its own Vercel project is only for tools that need their own server setup. See "How to Add a Tool" in [`agents/workspace/10-run-deploy-conventions.md`](agents/workspace/10-run-deploy-conventions.md).

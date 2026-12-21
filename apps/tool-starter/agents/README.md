@@ -1,15 +1,17 @@
 # Tool agent docs
 
-Per-tool instructions for Cursor agents. Keep tool-specific specs, flows, and conventions here.
+Per-tool notes for coding agents (Claude, Cursor, …). Keep this tool's spec, flows and conventions here.
+Monorepo-wide docs live in the repo root: `agents/workspace/`.
 
-Monorepo-wide workspace docs live in the repo root: `agents/workspace/`.
+> **Template:** this folder is copied into every new tool. After copying, replace this
+> section with one paragraph on what the tool does, and fill in `tool-spec.md`.
+
+## Files
+
+- `README.md` — this map: what the tool does and which docs to read
+- `tool-spec.md` — what the tool does, who uses it, inputs and outputs, decisions
+- Add more docs as needed (e.g. `qa-plan.md`, sample files under `fixtures/`)
 
 ## Convention
 
-Every tool app must include an `apps/<tool>/agents/` folder (copied from `apps/tool-starter/agents/` when scaffolding).
-
-Suggested files:
-- `README.md` — this map (what the tool does, which docs to read)
-- Feature/spec docs as needed (e.g. `mvp-spec.md`, `phase-flows.md`)
-
-After changing tool behavior, update the matching doc in this folder so it stays the source of truth for this app.
+After changing the tool's behavior, update the matching doc here so it stays the source of truth.

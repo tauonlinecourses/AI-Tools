@@ -51,9 +51,6 @@ AI-Tools/
 │   ├── video-curator/
 │   │   └── api/
 │   │       └── chat.ts           ← NEW: 1-line re-export
-│   └── tool-starter/
-│       └── api/
-│           └── chat.ts           ← NEW: 1-line re-export (included in template)
 │
 ├── .env.example                  ← UPDATED: replace VITE_OPENAI_API_KEY with OPENAI_API_KEY
 └── agents/
@@ -238,7 +235,7 @@ export function useAI() {
 
 ## Step 5 — Create `api/chat.ts` inside each tool app
 
-For **every app** in `apps/` (hub, video-curator, tool-starter, and any others):
+For **every app** in `apps/` (video-curator and any other standalone AI tool):
 
 Create the file `apps/<app-name>/api/chat.ts` with this content (use the app's tool id):
 
@@ -429,7 +426,7 @@ Expected: no output.
 - **Never** import `openai` (the SDK) in any file under `apps/*/src/` or in `packages/ai-client/src/client.ts`.
 - **Never** call `aiChat()` or `useAI()` from `server.ts` — those are client-only.
 - **Never** put business logic (prompt construction, model choice) inside `api/chat.ts` — it is a pass-through only. All logic goes in `server.ts` or in the calling component.
-- When creating a new tool by copying `tool-starter`, copy `api/chat.ts` as-is and only change `TOOL_ID`.
+- New tools are usually hosted inside the hub and call AI through a hub route instead (`apps/tool-starter/SKILL.md` Step 5). A standalone tool copies `api/chat.ts` from an existing AI app and only changes `TOOL_ID`.
 
 ---
 

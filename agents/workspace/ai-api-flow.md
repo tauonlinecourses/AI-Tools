@@ -83,8 +83,9 @@ with no fake HTTP request.
 | `packages/ai-client/src/vercel.ts` + `vercel.cjs` | `createChatRoute` / `createChatBridge`: Vercel `(req, res)` ↔ Web `Request`/`Response`. `scripts/check-vercel-export.mjs` checks the ESM import after every build. | Server |
 | `apps/*/api/chat.ts` | One line: `createChatRoute({ toolId: "…", withAuth: withPlatformAuth })`. | Server |
 
-Tools with AI today: **tau-support**, **video-curator**, **virtual-support**, and the
-**tool-starter** template. course-builder, mbz-explorer and the hub have no `/api/chat`.
+Tools with AI today: **tau-support**, **video-curator**, **virtual-support** (each with `/api/chat`),
+and **drupal-tool**, which runs inside the hub and calls `runChat` from the hub route `api/drupal-qa.ts`.
+course-builder, mbz-explorer and the hub have no `/api/chat`.
 
 ---
 
@@ -99,8 +100,9 @@ Tools with AI today: **tau-support**, **video-curator**, **virtual-support**, an
    `runChat(…, { toolId })` (server). Prompts stay in the tool.
 3. Add a parity case to `src/parity.fixtures.ts`, run `pnpm --filter @workspace/ai-client test -u`
    once, and check that the new snapshot is the request you intend.
-4. If the tool has no route yet, add `api/chat.ts` (see tool-starter). Then add the tool to the
-   expected list in `src/vercel.test.ts`.
+4. If the tool has no route yet: a tool hosted inside the hub adds a hub route
+   (`apps/hub/api/<tool-id>.ts`, see `apps/tool-starter/SKILL.md` Step 5). A standalone tool adds
+   `api/chat.ts` (copy one from video-curator) and is added to the expected list in `src/vercel.test.ts`.
 
 To change a model or temperature, edit the task. The parity snapshot shows the exact change.
 

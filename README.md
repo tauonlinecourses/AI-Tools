@@ -22,3 +22,7 @@ Tools are registered in the hub catalog (`apps/hub/src/tools.config.ts`). Each e
 | **Dictionary Tool** | Education | Beta | Convert an Excel glossary (term + definition) into Moodle-importable XML. |
 | **MBZ Explorer** | Tech | Beta | Inspect Moodle `.mbz` course backups — structure, activities, and decoded content. |
 | **Drupal Helper** | Tech | Beta | Component bank for direct paste into Drupal, plus an image generator matched to Drupal site designs. |
+
+## Adding a tool
+
+New tools are hosted inside the hub. Ask your coding agent to "look at the tool starter and build a new tool in this hub that …" — it follows [`apps/tool-starter/SKILL.md`](apps/tool-starter/SKILL.md). Developer setup is in [`DEVELOPMENT.md`](DEVELOPMENT.md).

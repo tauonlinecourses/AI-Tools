@@ -70,7 +70,7 @@ Create one Vercel project per app. For each app:
 
 1. Go to vercel.com → New Project → Import your Git repo
 2. Set **Root Directory** to `apps/hub` (or `apps/tool-name`)
-3. Prefer putting install/build/output in that app’s `vercel.json` (copy from `apps/tool-starter/vercel.json` and change the `--filter` name):
+3. Prefer putting install/build/output in that app’s `vercel.json` (copy from an existing standalone app such as `apps/video-curator/vercel.json` and change the `--filter` name):
    - **Install Command:** `cd ../.. && pnpm install`
    - **Build Command:** `cd ../.. && pnpm --filter @workspace/auth build && pnpm --filter @workspace/ai-client build && pnpm build --filter <app-name>`
    - **Output Directory:** `dist`
@@ -91,18 +91,18 @@ After deploying, update `apps/hub/src/tools.config.ts` with the real Vercel tool
 
 ---
 
-## How to Add a Standalone Tool
+## How to Add a Tool
 
-1. Copy `apps/tool-starter/` to `apps/tool-myname/` (includes `agents/` — keep it; put tool-specific agent docs there)
-2. In the copy, rename `"name": "tool-starter"` in `package.json` to `"name": "tool-myname"`
-3. Assign a free local Vite port in `vite.config.ts` (hub 5173, video-curator 5174, tool-starter 5175, course-builder 5176, mbz-explorer 5177, tau-support 5178, dictionary-tool 5179, virtual-support 5180 — pick the next free one)
-4. Edit `apps/tool-myname/src/App.tsx` to build the tool
-5. Update `apps/tool-myname/agents/README.md` (and add specs as needed) for this tool
-6. Ensure `public/favicon.png` matches `apps/hub/public/favicon.png` and `index.html` links `<link rel="icon" type="image/png" href="/favicon.png" />`
-7. Add an entry to `apps/hub/src/tools.config.ts` with both `url` (Vercel) and `devUrl` (`http://localhost:<port>`). Do **not** list `tool-starter` on the hub — it is a copy template only.
-8. Create a new Vercel project pointing to `apps/tool-myname`
-9. Link the team shared `OPENAI_API_KEY` to the new project: Team Settings → Environment Variables → edit shared `OPENAI_API_KEY` → **Link to Projects** → add the new project → Redeploy. Do not recreate the key as a project-level var (that overrides Shared).
-10. Update the `url` field in `tools.config.ts` with the live Vercel URL
+**Default: a tool hosted inside the hub** (no new Vercel project), like `dictionary-tool` and `drupal-tool`. Follow [`apps/tool-starter/SKILL.md`](../../apps/tool-starter/SKILL.md) — the step-by-step guide for coding agents. `apps/tool-starter` is the template for this kind of tool; it is not listed on the hub.
+
+**Rare: a standalone tool** with its own Vercel project (only when it needs its own server setup, e.g. its own database or long-running functions). There is no template for this any more; copy an existing standalone app such as `apps/video-curator`:
+
+1. Copy the app folder to `apps/tool-myname/` (keep `agents/`), rename `"name"` in `package.json`, and pick a free Vite port
+2. Keep `api/chat.ts` only if the tool uses AI: set `TOOL_ID` and add tasks to `packages/ai-client/src/server/tasks.ts`, then add the app to the chat-route list in `packages/ai-client/src/vercel.test.ts`
+3. Ensure `public/favicon.png` matches `apps/hub/public/favicon.png`
+4. Add an entry to `apps/hub/src/tools.config.ts` with both `url` (Vercel) and `devUrl` (`http://localhost:<port>`); add the id to `PLATFORM_TOOL_IDS` and the DB check constraint (see SKILL.md Step 4)
+5. Create a new Vercel project pointing to `apps/tool-myname` and link the team shared `OPENAI_API_KEY` if it uses AI (see Step 8 above)
+6. Update the `url` field in `tools.config.ts` with the live Vercel URL
 
 Every tool app must keep an `apps/<tool>/agents/` folder for Cursor agent docs (specs, phase flows). Monorepo-wide docs stay in repo-root `agents/workspace/`.
 
