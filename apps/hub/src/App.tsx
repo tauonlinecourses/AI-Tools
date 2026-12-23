@@ -8,6 +8,7 @@ import { DrupalToolHost } from "./components/DrupalToolHost";
 import { VideoTranscriberHost } from "./components/VideoTranscriberHost";
 import { AdminPage } from "./components/AdminPage";
 import { RegisterPage } from "./components/RegisterPage";
+import { UniversityLoginFinisher } from "./components/UniversityLoginFinisher";
 import { SetPasswordPage } from "./components/SetPasswordPage";
 import { ForgotPasswordPage } from "./components/ForgotPasswordPage";
 import { ChangePasswordPage } from "./components/ChangePasswordPage";
@@ -20,6 +21,7 @@ const VIDEO_TRANSCRIBER_BASE = "/video-transcriber";
 export default function App() {
   return (
     <PlatformAuthProvider>
+      <UniversityLoginFinisher />
       <Routes>
         <Route path="/" element={<HubPage locale="he" />} />
         <Route path="/en" element={<HubPage locale="en" />} />

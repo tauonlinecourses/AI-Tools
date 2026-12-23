@@ -5,13 +5,15 @@ import { usePlatformAuth } from "@workspace/auth/react";
 import type { Locale } from "../i18n";
 import { ui } from "../i18n";
 import { SoftPageBg } from "./SoftPageBg";
+import {
+  takeUniversityLoginNotice,
+  UNIVERSITY_LOGIN_ENABLED,
+  type UniversityLoginNotice,
+} from "../lib/universityLogin";
 
 const DEFAULT_EMAIL =
   (import.meta.env.VITE_STAFF_LOGIN_EMAIL as string | undefined)?.trim() || "";
 
-/** Off until Google sign-in is set up in Supabase (see security.md). */
-const UNIVERSITY_LOGIN_ENABLED =
-  (import.meta.env.VITE_UNIVERSITY_LOGIN as string | undefined)?.trim() === "1";
 
 /**
  * Error Supabase sends back after a refused university login (e.g. a non-TAU
@@ -45,11 +47,17 @@ export function LoginPage({ locale }: { locale: Locale }) {
   const [universityError, setUniversityError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
+  const [notice, setNotice] = useState<UniversityLoginNotice | null>(null);
   const [showPassword, setShowPassword] = useState(!UNIVERSITY_LOGIN_ENABLED);
 
   useEffect(() => {
     const message = takeLoginErrorFromUrl();
     if (message) setUniversityError(message);
+    const next = takeUniversityLoginNotice();
+    if (next) {
+      setNotice(next);
+      setShowPassword(true);
+    }
   }, []);
 
   async function handleUniversity() {
@@ -118,6 +126,17 @@ export function LoginPage({ locale }: { locale: Locale }) {
             {locale === "he"
               ? "החיבור שלך הסתיים. יש להתחבר מחדש."
               : "Your session has ended. Please sign in again."}
+          </p>
+        ) : null}
+
+        {notice === "duplicate" ? (
+          <p
+            role="status"
+            className="mb-4 rounded-control border border-surface-900 bg-white px-3 py-2 text-center text-sm text-surface-900"
+          >
+            {locale === "he"
+              ? "כבר יש לך חשבון. התחברו עם האימייל (tauex) והסיסמה, ואז בתפריט המשתמש בחרו \"חיבור חשבון אוניברסיטאי\"."
+              : "You already have an account. Sign in with your email (tauex) and password, then choose \"Connect university account\" in the user menu."}
           </p>
         ) : null}
 

@@ -64,11 +64,7 @@ export function copy(locale: Locale) {
       requestedGroup: "צוות מבוקש",
       done: "סיום",
       whitelistTab: "גישה מראש",
-      moveLogin: "העברה לכניסה אוניברסיטאית",
-      moveLoginHint:
-        "משנה את אימייל הכניסה ל־mail.tau.ac.il כדי שהכניסה עם החשבון האוניברסיטאי תגיע לחשבון הזה. הסיסמה, הצוותים והסטטוס נשארים.",
-      moveLoginConfirm: "להעביר את המשתמש לכניסה אוניברסיטאית?",
-      moveLoginDone: "הועבר. אימייל הכניסה החדש:",
+      universityConnected: "חשבון אוניברסיטאי מחובר",
       whitelistHint:
         "אנשים ברשימה מאושרים אוטומטית, עם הצוותים שנבחרו, בכניסה הראשונה עם החשבון האוניברסיטאי.",
       whitelistEmails: "כתובות tauex (אפשר כמה, מופרדות בפסיק או בשורה חדשה)",
@@ -143,11 +139,7 @@ export function copy(locale: Locale) {
     requestedGroup: "Requested team",
     done: "Done",
     whitelistTab: "Pre-approved",
-    moveLogin: "Move to university login",
-    moveLoginHint:
-      "Changes the login email to mail.tau.ac.il so university sign-in reaches this account. Password, teams and status stay.",
-    moveLoginConfirm: "Move this user to university login?",
-    moveLoginDone: "Moved. New login email:",
+    universityConnected: "University login connected",
     whitelistHint:
       "People on this list are approved automatically, with the chosen teams, the first time they sign in with their university account.",
     whitelistEmails: "tauex addresses (several allowed, separated by commas or new lines)",

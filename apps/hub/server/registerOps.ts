@@ -6,7 +6,6 @@ import {
   createPlatformServiceClient as serviceClient,
   isAdminGroupSlug,
   isUniversityEmail,
-  toUniversityLoginEmail,
 } from "@workspace/auth/server";
 import { ensureProfileStatus } from "./admin/profiles";
 import type { AdminGroupSummary } from "./admin/types";
@@ -56,9 +55,9 @@ export async function registerPendingUser(input: {
   password: string;
   requestedGroupId: string;
 }): Promise<{ userId: string }> {
-  // New accounts get the university login email (tauex -> mail.tau.ac.il),
-  // so password and Google sign-in end up on the same account.
-  const email = toUniversityLoginEmail(input.email);
+  // Accounts keep the address people use (tauex); a university login is
+  // attached to the account later, not matched by email.
+  const email = input.email.trim().toLowerCase();
   const password = input.password;
   const requestedGroupId = input.requestedGroupId.trim();
 

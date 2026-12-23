@@ -16,7 +16,6 @@ import { setGroupMembers, setUserGroups } from "../server/admin/membership";
 import {
   approveUser,
   listAdminUsers,
-  moveToUniversityLogin,
   rejectUser,
   removeUser,
 } from "../server/admin/users";
@@ -125,9 +124,6 @@ const ADMIN_ACTIONS: Record<
     }),
 
   removeAllowedEmail: (body) => removeAllowedEmail(String(body.email ?? "")),
-
-  moveToUniversityLogin: (body) =>
-    moveToUniversityLogin({ userId: String(body.userId ?? "") }),
 };
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -164,7 +160,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       return res.status(400).json({
         error:
-          "action must be 'createGroup', 'updateGroup', 'setUserGroups', 'setGroupMembers', 'inviteUser', 'sendInviteEmail', 'ensureInviteLink', 'approveUser', 'rejectUser', 'removeUser', 'addAllowedEmails', 'removeAllowedEmail', or 'moveToUniversityLogin'",
+          "action must be 'createGroup', 'updateGroup', 'setUserGroups', 'setGroupMembers', 'inviteUser', 'sendInviteEmail', 'ensureInviteLink', 'approveUser', 'rejectUser', 'removeUser', 'addAllowedEmails', or 'removeAllowedEmail'",
       });
     }
 

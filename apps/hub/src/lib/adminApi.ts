@@ -17,6 +17,8 @@ export type AdminUserRow = {
   requestedGroupId: string | null;
   passwordSet: boolean;
   inviteLink: string | null;
+  /** True once a university (Google) login is attached to the account. */
+  universityConnected: boolean;
   groups: AdminGroupSummary[];
 };
 
@@ -249,14 +251,4 @@ export async function removeAllowedEmail(email: string): Promise<void> {
     body: JSON.stringify({ action: "removeAllowedEmail", email }),
   });
   await parseJson<{ removed: true }>(res);
-}
-
-/** Moves a tauex account's login email to mail.tau.ac.il (university login). */
-export async function moveUserToUniversityLogin(userId: string): Promise<string> {
-  const res = await authFetch("/api/admin", {
-    method: "POST",
-    body: JSON.stringify({ action: "moveToUniversityLogin", userId }),
-  });
-  const data = await parseJson<{ email: string }>(res);
-  return data.email;
 }

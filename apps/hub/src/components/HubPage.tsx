@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { persistHubLocale, Spinner } from "@workspace/ui";
-import { isEndedSessionHandoffError } from "@workspace/auth/client";
+import {
+  connectUniversityAccount,
+  hasUniversityLogin,
+  isEndedSessionHandoffError,
+} from "@workspace/auth/client";
 import { usePlatformAuth } from "@workspace/auth/react";
 import {
   tools,
@@ -11,6 +15,7 @@ import {
 import { ui, type Locale } from "../i18n";
 import { fetchPublicGroups, type PublicGroup } from "../lib/registerApi";
 import { handoffToTool } from "../lib/openTool";
+import { UNIVERSITY_LOGIN_ENABLED } from "../lib/universityLogin";
 import { LoginPage } from "./LoginPage";
 import { SoftPageBg } from "./SoftPageBg";
 import { AccountStatusPage } from "./AccountStatusPage";
@@ -196,6 +201,18 @@ export function HubPage({ locale }: { locale: Locale }) {
                   email={user?.email}
                   groupNames={groups.map((g) => g.name)}
                   onSignOut={() => void signOut()}
+                  onConnectUniversity={
+                    UNIVERSITY_LOGIN_ENABLED && !hasUniversityLogin(user)
+                      ? () => {
+                          connectUniversityAccount(window.location.href).catch(
+                            (err: unknown) =>
+                              window.alert(
+                                err instanceof Error ? err.message : String(err)
+                              )
+                          );
+                        }
+                      : undefined
+                  }
                 />
                 {isAdmin && (
                   <Link

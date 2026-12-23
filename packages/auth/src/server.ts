@@ -16,6 +16,7 @@ export {
   normalizeAccountStatus,
   toUniversityLoginEmail,
   UNIVERSITY_LOGIN_DOMAIN,
+  UNIVERSITY_STAFF_DOMAIN,
   type AccountStatus,
   type PlatformToolId,
 } from "./constants";

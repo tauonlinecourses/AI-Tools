@@ -6,6 +6,7 @@ import {
   listPublicGroups,
   registerPendingUser,
 } from "../server/registerOps";
+import { finishUniversityLogin } from "../server/universityLogin";
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
@@ -30,6 +31,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             requestedGroupId: String(body?.requestedGroupId ?? ""),
           })
         );
+      }
+      // Right after a university (Google) login: tauex email, duplicates, mismatch.
+      if (body?.action === "finishUniversityLogin") {
+        const verified = await verifyPlatformRequest(req);
+        return res
+          .status(200)
+          .json(await finishUniversityLogin({ userId: verified.user.id }));
       }
       const result = await registerPendingUser({
         email: String(body?.email ?? ""),

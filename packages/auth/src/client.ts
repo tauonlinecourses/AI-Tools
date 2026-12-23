@@ -1,7 +1,6 @@
 import { createClient, type Session, type SupabaseClient, type User } from "@supabase/supabase-js";
 import {
   normalizeAccountStatus,
-  toUniversityLoginEmail,
   UNIVERSITY_LOGIN_DOMAIN,
   type AccountStatus,
 } from "./constants.js";
@@ -137,34 +136,38 @@ export async function getPlatformUser(): Promise<User | null> {
   return data.user;
 }
 
-/**
- * Password sign-in (backup to university login). A `tauex` address is tried
- * as its `mail.tau.ac.il` login email first, then as typed, so it works both
- * before and after an account's login email is moved.
- */
 export async function signInWithPassword(
   email: string,
   password: string
 ): Promise<Session> {
-  const typed = email.trim();
-  const loginEmail = toUniversityLoginEmail(typed);
-  const candidates =
-    loginEmail === typed.toLowerCase() ? [typed] : [loginEmail, typed];
-  let lastError: unknown = null;
-  for (const candidate of candidates) {
-    const { data, error } = await getPlatformClient().auth.signInWithPassword({
-      email: candidate,
-      password,
-    });
-    if (error) {
-      lastError = error;
-      continue;
-    }
-    if (!data.session) throw new Error("Login succeeded but no session was returned");
-    return data.session;
-  }
-  throw lastError;
+  const { data, error } = await getPlatformClient().auth.signInWithPassword({
+    email: email.trim(),
+    password,
+  });
+  if (error) throw error;
+  if (!data.session) throw new Error("Login succeeded but no session was returned");
+  return data.session;
 }
+
+/**
+ * Drops everything from `#` on. Supabase appends the login after a `#`; a
+ * leftover one (even a bare trailing `#`) gives `##access_token=…`, which the
+ * client does not read, so the user lands back on the login screen.
+ */
+export function withoutHash(url: string): string {
+  const at = url.indexOf("#");
+  return at < 0 ? url : url.slice(0, at);
+}
+
+/**
+ * Google sign-in on TAU's domain: opens TAU's login page; basic profile only.
+ * No `prompt`: with one TAU account already signed in to the browser, Google
+ * goes straight back to the hub (it still shows its chooser when needed).
+ */
+const UNIVERSITY_OAUTH_OPTIONS = {
+  scopes: "openid email profile",
+  queryParams: { hd: UNIVERSITY_LOGIN_DOMAIN },
+};
 
 /**
  * University login: Google sign-in limited to TAU's Google domain, which
@@ -175,13 +178,39 @@ export async function signInWithPassword(
 export async function signInWithUniversity(redirectTo: string): Promise<void> {
   const { error } = await getPlatformClient().auth.signInWithOAuth({
     provider: "google",
-    options: {
-      redirectTo,
-      scopes: "openid email profile",
-      queryParams: { hd: UNIVERSITY_LOGIN_DOMAIN, prompt: "select_account" },
-    },
+    options: { redirectTo: withoutHash(redirectTo), ...UNIVERSITY_OAUTH_OPTIONS },
   });
   if (error) throw error;
+}
+
+/**
+ * Attaches a university (Google) login to the signed-in account, which keeps
+ * its own email. Needs "Allow manual linking" on in Supabase Auth settings.
+ * The browser leaves and comes back to `redirectTo` with the same account.
+ */
+export async function connectUniversityAccount(redirectTo: string): Promise<void> {
+  const { error } = await getPlatformClient().auth.linkIdentity({
+    provider: "google",
+    options: { redirectTo: withoutHash(redirectTo), ...UNIVERSITY_OAUTH_OPTIONS },
+  });
+  if (error) throw error;
+}
+
+/** True when the signed-in account has a university (Google) login attached. */
+export function hasUniversityLogin(user: User | null | undefined): boolean {
+  const providers = user?.app_metadata?.providers;
+  return Array.isArray(providers) && providers.includes("google");
+}
+
+/** Removes the Google login from the signed-in account (wrong account attached). */
+export async function disconnectUniversityAccount(): Promise<void> {
+  const client = getPlatformClient();
+  const { data, error } = await client.auth.getUserIdentities();
+  if (error) throw error;
+  const google = data?.identities.find((i) => i.provider === "google");
+  if (!google) return;
+  const { error: unlinkErr } = await client.auth.unlinkIdentity(google);
+  if (unlinkErr) throw unlinkErr;
 }
 
 export async function signOut(): Promise<void> {

@@ -16,6 +16,8 @@ export type AdminUserRow = {
   passwordSet: boolean;
   /** Durable hub invite URL when password is not set yet; otherwise null. */
   inviteLink: string | null;
+  /** True once a university (Google) login is attached to the account. */
+  universityConnected: boolean;
   groups: AdminGroupSummary[];
 };
 
