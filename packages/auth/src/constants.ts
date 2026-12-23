@@ -51,3 +51,30 @@ export function isAdminFromGroups(
 ): boolean {
   return groups.some((g) => isAdminGroupSlug(g.slug));
 }
+
+/** Google Workspace domain that hands sign-in to TAU's own login page. */
+export const UNIVERSITY_LOGIN_DOMAIN = "mail.tau.ac.il";
+
+/** Staff address domain people know themselves by; same username as the login domain. */
+export const UNIVERSITY_STAFF_DOMAIN = "tauex.tau.ac.il";
+
+/**
+ * The login email for an address: `x@tauex.tau.ac.il` becomes
+ * `x@mail.tau.ac.il` (same person, same username). Other addresses are only
+ * trimmed and lower-cased.
+ */
+export function toUniversityLoginEmail(email: string): string {
+  const clean = email.trim().toLowerCase();
+  const at = clean.lastIndexOf("@");
+  if (at < 0) return clean;
+  const domain = clean.slice(at + 1);
+  if (domain !== UNIVERSITY_STAFF_DOMAIN) return clean;
+  return `${clean.slice(0, at)}@${UNIVERSITY_LOGIN_DOMAIN}`;
+}
+
+/** True for a TAU address that can sign in (either domain above). */
+export function isUniversityEmail(email: string): boolean {
+  const login = toUniversityLoginEmail(email);
+  const at = login.lastIndexOf("@");
+  return at > 0 && login.slice(at + 1) === UNIVERSITY_LOGIN_DOMAIN;
+}

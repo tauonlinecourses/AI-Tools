@@ -28,7 +28,7 @@ export function RegisterPage({ locale }: { locale: Locale }) {
       ? {
           title: "יצירת חשבון",
           subtitle: "לאחר ההרשמה מנהל המערכת צריך לאשר אותך",
-          email: "אימייל",
+          email: "אימייל אוניברסיטאי (tauex)",
           password: "סיסמה",
           confirmPassword: "אימות סיסמה",
           passwordMismatch: "הסיסמאות אינן תואמות",
@@ -41,7 +41,7 @@ export function RegisterPage({ locale }: { locale: Locale }) {
       : {
           title: "Create account",
           subtitle: "An admin must approve you before you can use the tools",
-          email: "Email",
+          email: "University email (tauex)",
           password: "Password",
           confirmPassword: "Confirm password",
           passwordMismatch: "Passwords do not match",

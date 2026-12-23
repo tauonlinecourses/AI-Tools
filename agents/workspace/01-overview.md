@@ -58,7 +58,7 @@ workspace/
 │   │       ├── App.tsx
 │   │       └── tools.config.ts     ← List of all tools (name, url, description, icon)
 │   │
-│   ├── tool-starter/               ← Copy template only (not listed on the hub)
+│   ├── tool-starter/               ← Template + SKILL.md guide for new in-hub tools (not listed on the hub)
 │   │   ├── package.json
 │   │   ├── vite.config.ts
 │   │   ├── index.html

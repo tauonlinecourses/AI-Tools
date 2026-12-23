@@ -1,5 +1,5 @@
-﻿<!-- AGENT DOC: Step 6 — apps/tool-starter template -->
-<!-- Topic: tool template, api/chat route, starter App with useAI -->
+<!-- AGENT DOC: Step 6 — apps/tool-starter template -->
+<!-- Topic: in-hub tool template + agent guide (apps/tool-starter/SKILL.md) -->
 <!-- Part of: agents/workspace/ — start at README.md -->
 
 > **Agents:** Read [README.md](./README.md) first for the full map. This file is **part 9 of 10**.
@@ -9,256 +9,37 @@
 
 ---
 
-## Step 6 — Build `apps/tool-starter` (Copy Template for Every New Tool)
+## Step 6 — `apps/tool-starter` (Template for New In-Hub Tools)
 
-`tool-starter` is a **scaffold only** — do not list it in `apps/hub/src/tools.config.ts`. Every new tool is a copy of this folder, including `agents/`.
+`tool-starter` is a **template only** — it is not listed in `apps/hub/src/tools.config.ts`. It is the starting point for a tool hosted **inside the hub** (same site and login, no new Vercel project), like `dictionary-tool` and `drupal-tool`.
 
-### `apps/tool-starter/agents/README.md`
+The step-by-step guide lives next to the code: **[`apps/tool-starter/SKILL.md`](../../apps/tool-starter/SKILL.md)**. Agents follow it when someone asks for a new tool. `.claude/skills/new-hub-tool/SKILL.md` points Claude Code at the same file. Keep the guide up to date when hub wiring changes (new files a tool must touch, new checks).
 
-Required on every tool. Hold tool-specific Cursor agent docs here (specs, phase flows). Monorepo-wide docs stay in repo-root `agents/workspace/`.
+### What the template contains
 
-```markdown
-# Tool agent docs
-
-Per-tool instructions for Cursor agents. Keep tool-specific specs, flows, and conventions here.
-
-Monorepo-wide workspace docs live in the repo root: `agents/workspace/`.
-
-## Convention
-
-Every tool app must include an `apps/<tool>/agents/` folder (copied from `apps/tool-starter/agents/` when scaffolding).
-
-Suggested files:
-- `README.md` — this map (what the tool does, which docs to read)
-- Feature/spec docs as needed (e.g. `mvp-spec.md`, `phase-flows.md`)
-
-After changing tool behavior, update the matching doc in this folder so it stays the source of truth for this app.
+```
+apps/tool-starter/
+├── SKILL.md          ← the guide for coding agents (deleted from each copy)
+├── README.md         ← short intro for people (deleted from each copy)
+├── agents/           ← README.md + tool-spec.md template; every tool keeps this folder
+├── index.html        ← standalone dev page (lang="he" dir="rtl")
+├── vite.config.ts    ← standalone dev server, port 5175
+└── src/
+    ├── paths.ts      ← STARTER_TOOL_ID / STARTER_BASE ("/tool-starter"); renamed per tool
+    ├── App.tsx       ← PageLayout + <Routes>, no Router of its own (the hub provides it)
+    ├── main.tsx      ← standalone dev entry only: ToolAuthGate + BrowserRouter
+    └── pages/HomePage.tsx ← placeholder UI, replaced by the tool
 ```
 
-### `apps/tool-starter/package.json`
+No `api/` folder and no `vercel.json`: an in-hub tool ships inside the hub's build. Server or AI work goes into a hub route (`apps/hub/api/<tool-id>.ts`), following `apps/hub/api/drupal-qa.ts` — see SKILL.md Step 5.
 
-New tools copied from the starter also need an `eslint.config.mjs` (see [03-packages-config.md](./03-packages-config.md)). If the tool has testable pure logic, add `"test": "vitest run"`, a `vitest.config.ts`, and `src/**/*.test.ts` files (see [02-monorepo-root.md](./02-monorepo-root.md#quality-checks-lint-type-check-test-ci)).
+### How a copied tool joins the hub (summary)
 
-```json
-{
-  "name": "tool-starter",
-  "private": true,
-  "version": "0.0.1",
-  "type": "module",
-  "scripts": {
-    "dev":        "vite",
-    "build":      "tsc && vite build",
-    "type-check": "tsc --noEmit",
-    "lint":       "eslint ."
-  },
-  "dependencies": {
-    "@workspace/ui":        "workspace:*",
-    "@workspace/ai-client": "workspace:*",
-    "@workspace/auth":      "workspace:*",
-    "react":                "^18.2.0",
-    "react-dom":            "^18.2.0"
-  },
-  "devDependencies": {
-    "@vercel/node":         "^3.2.0",
-    "@workspace/config":    "workspace:*",
-    "@types/react":         "^18.2.0",
-    "@types/react-dom":     "^18.2.0",
-    "@vitejs/plugin-react": "^4.0.0",
-    "autoprefixer":         "^10.4.0",
-    "postcss":              "^8.4.0",
-    "tailwindcss":          "^3.4.0",
-    "typescript":           "^5.0.0",
-    "vite":                 "^5.0.0"
-  }
-}
-```
+- Hub compiles the tool's `src/`: alias in `apps/hub/vite.config.ts`, `include` in `apps/hub/tsconfig.json`, `content` in `apps/hub/tailwind.config.ts`, path in `apps/hub/vercel.json` `ignoreCommand`.
+- Route `/<tool-id>/*` in `apps/hub/src/App.tsx` renders `<Name>Host` (copy of `DictionaryToolHost.tsx`), which checks the Platform session and `allowedToolIds`.
+- Catalog entry with `hubPath` in `tools.config.ts`, Hebrew copy in `i18n.ts`, hover card in `toolDetails.ts`, admin labels and handover docs.
+- Tool id in `PLATFORM_TOOL_IDS` (`packages/auth/src/constants.ts`) and in a new `group_tools_tool_id_check` migration that a person applies in Supabase.
 
-### `apps/tool-starter/api/chat.ts`
+### AI template task
 
-Serverless AI route. It is a **pass-through only**: `createChatRoute` wraps the shared handler
-in Platform Auth (`withPlatformAuth`) and only runs tasks registered for `TOOL_ID` in
-`packages/ai-client/src/server/tasks.ts`. Copy this file into every new tool, change `TOOL_ID`,
-and add the tool's tasks to `TASKS` (rename `tool-starter.example`). See
-[ai-api-flow.md](./ai-api-flow.md) § "Adding or changing an AI feature".
-
-```typescript
-/// <reference types="node" />
-import { createChatRoute } from "@workspace/ai-client/vercel";
-import { withPlatformAuth } from "@workspace/auth/server";
-
-const TOOL_ID = "your-tool-id";
-
-export default createChatRoute({ toolId: TOOL_ID, withAuth: withPlatformAuth });
-```
-
-### `apps/tool-starter/tailwind.config.ts`
-
-```typescript
-import type { Config } from "tailwindcss";
-import baseConfig from "@workspace/config/tailwind";
-
-const config: Config = {
-  ...baseConfig,
-  content: [
-    "./index.html",
-    "./src/**/*.{ts,tsx}",
-    "../../packages/ui/src/**/*.{ts,tsx}",
-  ],
-};
-
-export default config;
-```
-
-### `apps/tool-starter/vite.config.ts`
-
-`vercelApiPlugin` serves `api/*.ts` (here `/api/chat`) under `vite dev`; `PLATFORM_ENV` bridges
-`PLATFORM_SUPABASE_*` (with `VITE_PLATFORM_*` fallbacks) and `OPENAI_API_KEY` into `process.env`.
-Add app-specific keys to `bridge` when new handlers read them (see
-[10-run-deploy-conventions.md](./10-run-deploy-conventions.md#local-api-under-vite-dev-packagesdev-api)).
-
-```typescript
-import { defineConfig, loadEnv } from "vite";
-import react from "@vitejs/plugin-react";
-import { PLATFORM_ENV, vercelApiPlugin } from "../../packages/dev-api/src/index";
-
-export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), "");
-
-  return {
-    plugins: [react(), vercelApiPlugin({ env, bridge: PLATFORM_ENV })],
-    // Force a single React copy across workspace packages (avoids React error #525).
-    resolve: {
-      dedupe: ["react", "react-dom"],
-    },
-    server: {
-      port: 5175,
-      strictPort: true,
-    },
-  };
-});
-```
-
-### `apps/tool-starter/index.html`
-
-```html
-<!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/png" href="/favicon.png" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Tool Name</title>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
-</html>
-```
-
-Keep `public/favicon.png` in sync with `apps/hub/public/favicon.png` (shared brand favicon for hub + all tools).
-
-### `apps/tool-starter/src/main.tsx`
-
-Wrap the app in `ToolAuthGate` with the same `toolId` as in `apps/hub/src/tools.config.ts`. Direct links: unsigned → hub login; signed-in without entitlement → hub home.
-
-```tsx
-import React from "react";
-import ReactDOM from "react-dom/client";
-import "@workspace/ui/styles";
-import { ToolAuthGate } from "@workspace/auth/ToolAuthGate";
-import App from "./App";
-
-// Replace `your-tool-id` with the same id used in apps/hub/src/tools.config.ts
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <ToolAuthGate toolId="your-tool-id">
-      <App />
-    </ToolAuthGate>
-  </React.StrictMode>
-);
-```
-
-`@workspace/auth` is already listed as `"workspace:*"` in the starter `dependencies` above.
-
-### `apps/tool-starter/src/App.tsx`
-
-```tsx
-import { useState } from "react";
-import { PageLayout, Card, Button, Input, Spinner } from "@workspace/ui";
-import { useAI } from "@workspace/ai-client/client";
-
-// ─── Replace everything below this line with your tool's actual UI ────────────
-
-export default function App() {
-  const [userInput, setUserInput] = useState("");
-  const [result, setResult]       = useState<string | null>(null);
-  const { ask, loading, error }   = useAI();
-
-  async function handleSubmit() {
-    if (!userInput.trim()) return;
-    setResult(null);
-
-    // Add your own task to packages/ai-client/src/server/tasks.ts.
-    const response = await ask({
-      task: "tool-starter.example",
-      messages: [{ role: "user", content: userInput }],
-      systemPrompt: "You are a helpful assistant.",
-    });
-
-    if (response) {
-      setResult(response);
-    }
-  }
-
-  return (
-    <PageLayout
-      toolName="Starter Tool"
-      toolDescription="Use this template to create new tools"
-    >
-      <div className="flex flex-col gap-6 max-w-2xl">
-        <Card>
-          <div className="flex flex-col gap-4">
-            <Input
-              label="Your prompt"
-              placeholder="Type something..."
-              value={userInput}
-              onChange={(e) => setUserInput(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && handleSubmit()}
-            />
-            <Button
-              onClick={handleSubmit}
-              loading={loading}
-              disabled={!userInput.trim()}
-            >
-              Submit
-            </Button>
-          </div>
-        </Card>
-
-        {loading && (
-          <div className="flex items-center gap-2 text-sm text-surface-500">
-            <Spinner size="sm" />
-            Thinking...
-          </div>
-        )}
-
-        {error && (
-          <Card className="border-red-200 bg-red-50">
-            <p className="text-sm text-danger">{error}</p>
-          </Card>
-        )}
-
-        {result && (
-          <Card>
-            <p className="text-sm text-surface-800 whitespace-pre-wrap leading-relaxed">
-              {result}
-            </p>
-          </Card>
-        )}
-      </div>
-    </PageLayout>
-  );
-}
-```
-
+`packages/ai-client/src/server/tasks.ts` keeps `tool-starter.example` (owner `your-tool-id`) as the example task. The ai-client tests use it as a generic fixture; new tools add their own `<tool-id>.<action>` tasks instead of renaming it.

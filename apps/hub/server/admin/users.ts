@@ -86,6 +86,9 @@ export async function listAdminUsers(): Promise<AdminUserRow[]> {
       requestedGroupId: profile?.requestedGroupId ?? null,
       passwordSet: profile?.passwordSet ?? false,
       inviteLink: profile?.inviteLink ?? null,
+      universityConnected:
+        Array.isArray(u.app_metadata?.providers) &&
+        u.app_metadata.providers.includes("google"),
       groups,
     };
   });

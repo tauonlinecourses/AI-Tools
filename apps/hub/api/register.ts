@@ -1,7 +1,12 @@
 /// <reference types="node" />
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { AuthError } from "@workspace/auth/server";
-import { listPublicGroups, registerPendingUser } from "../server/registerOps";
+import { AuthError, verifyPlatformRequest } from "@workspace/auth/server";
+import {
+  chooseRequestedTeam,
+  listPublicGroups,
+  registerPendingUser,
+} from "../server/registerOps";
+import { finishUniversityLogin } from "../server/universityLogin";
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
@@ -17,6 +22,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (req.method === "POST") {
       const body =
         typeof req.body === "string" ? JSON.parse(req.body) : req.body;
+      // Signed-in pending user picking a team (university login).
+      if (body?.action === "chooseTeam") {
+        const verified = await verifyPlatformRequest(req);
+        return res.status(200).json(
+          await chooseRequestedTeam({
+            userId: verified.user.id,
+            requestedGroupId: String(body?.requestedGroupId ?? ""),
+          })
+        );
+      }
+      // Right after a university (Google) login: tauex email, duplicates, mismatch.
+      if (body?.action === "finishUniversityLogin") {
+        const verified = await verifyPlatformRequest(req);
+        return res
+          .status(200)
+          .json(await finishUniversityLogin({ userId: verified.user.id }));
+      }
       const result = await registerPendingUser({
         email: String(body?.email ?? ""),
         password: String(body?.password ?? ""),

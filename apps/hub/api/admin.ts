@@ -19,6 +19,11 @@ import {
   rejectUser,
   removeUser,
 } from "../server/admin/users";
+import {
+  addAllowedEmails,
+  listAllowedEmails,
+  removeAllowedEmail,
+} from "../server/admin/whitelist";
 
 async function requireAdmin(req: VercelRequest) {
   const verified = await verifyPlatformRequest(req);
@@ -108,6 +113,17 @@ const ADMIN_ACTIONS: Record<
       userId: String(body.userId ?? ""),
       actorId,
     }),
+
+  addAllowedEmails: (body, actorId) =>
+    addAllowedEmails({
+      emails: Array.isArray(body.emails)
+        ? body.emails.map(String)
+        : String(body.emails ?? ""),
+      groupIds: Array.isArray(body.groupIds) ? body.groupIds.map(String) : [],
+      actorId,
+    }),
+
+  removeAllowedEmail: (body) => removeAllowedEmail(String(body.email ?? "")),
 };
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -123,8 +139,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (resource === "groups") {
         return res.status(200).json({ groups: await listAdminGroups() });
       }
+      if (resource === "whitelist") {
+        return res.status(200).json({ entries: await listAllowedEmails() });
+      }
       return res.status(400).json({
-        error: "resource must be 'users' or 'groups'",
+        error: "resource must be 'users', 'groups' or 'whitelist'",
       });
     }
 
@@ -141,7 +160,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       return res.status(400).json({
         error:
-          "action must be 'createGroup', 'updateGroup', 'setUserGroups', 'setGroupMembers', 'inviteUser', 'sendInviteEmail', 'ensureInviteLink', 'approveUser', 'rejectUser', or 'removeUser'",
+          "action must be 'createGroup', 'updateGroup', 'setUserGroups', 'setGroupMembers', 'inviteUser', 'sendInviteEmail', 'ensureInviteLink', 'approveUser', 'rejectUser', 'removeUser', 'addAllowedEmails', or 'removeAllowedEmail'",
       });
     }
 

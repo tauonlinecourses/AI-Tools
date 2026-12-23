@@ -2,9 +2,10 @@
  * Public self-registration ops (service_role). No caller auth: used by `/api/register`.
  */
 import {
-  ADMIN_GROUP_SLUG,
   AuthError,
   createPlatformServiceClient as serviceClient,
+  isAdminGroupSlug,
+  isUniversityEmail,
 } from "@workspace/auth/server";
 import { ensureProfileStatus } from "./admin/profiles";
 import type { AdminGroupSummary } from "./admin/types";
@@ -35,7 +36,7 @@ export async function listPublicGroups(): Promise<PublicGroupRow[]> {
   const LEARNING_SYSTEMS_SLUG = "learning-systems-team";
 
   return (groups ?? [])
-    .filter((g) => String(g.slug) !== ADMIN_GROUP_SLUG)
+    .filter((g) => !isAdminGroupSlug(String(g.slug)))
     .map((g) => ({
       id: String(g.id),
       name: String(g.name),
@@ -54,12 +55,17 @@ export async function registerPendingUser(input: {
   password: string;
   requestedGroupId: string;
 }): Promise<{ userId: string }> {
+  // Accounts keep the address people use (tauex); a university login is
+  // attached to the account later, not matched by email.
   const email = input.email.trim().toLowerCase();
   const password = input.password;
   const requestedGroupId = input.requestedGroupId.trim();
 
   if (!email || !email.includes("@")) {
     throw new AuthError("A valid email is required", 400);
+  }
+  if (!isUniversityEmail(email)) {
+    throw new AuthError("Use your Tel Aviv University email (tauex)", 400);
   }
   if (!password || password.length < 6) {
     throw new AuthError("Password must be at least 6 characters", 400);
@@ -68,23 +74,16 @@ export async function registerPendingUser(input: {
     throw new AuthError("Select a team", 400);
   }
 
+  await assertRequestableTeam(requestedGroupId);
   const admin = serviceClient();
-  const { data: group, error: gErr } = await admin
-    .from("groups")
-    .select("id, slug")
-    .eq("id", requestedGroupId)
-    .maybeSingle();
-  if (gErr) throw gErr;
-  if (!group) throw new AuthError("Team not found", 400);
-  if (String(group.slug) === ADMIN_GROUP_SLUG) {
-    throw new AuthError("Cannot self-register into the Admin team", 400);
-  }
 
   const { data, error } = await admin.auth.admin.createUser({
     email,
     password,
     email_confirm: true,
-    user_metadata: {
+    // app_metadata, not user_metadata: only the service role can set it, and
+    // the handle_new_user trigger reads status and team from there.
+    app_metadata: {
       status: "pending",
       requested_group_id: requestedGroupId,
     },
@@ -108,4 +107,44 @@ export async function registerPendingUser(input: {
     .eq("id", data.user.id);
   if (pwErr) throw pwErr;
   return { userId: data.user.id };
+}
+
+/** A team a new user may ask to join: it exists and is not the Admin team. */
+async function assertRequestableTeam(groupId: string): Promise<void> {
+  const { data: group, error } = await serviceClient()
+    .from("groups")
+    .select("id, slug")
+    .eq("id", groupId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!group) throw new AuthError("Team not found", 400);
+  if (isAdminGroupSlug(String(group.slug))) {
+    throw new AuthError("Cannot self-register into the Admin team", 400);
+  }
+}
+
+/**
+ * A pending user (e.g. first university login, not on the whitelist) picks
+ * the team they ask to join. Only works while the account is pending; the
+ * admin still approves and can choose other teams.
+ */
+export async function chooseRequestedTeam(input: {
+  userId: string;
+  requestedGroupId: string;
+}): Promise<{ requestedGroupId: string }> {
+  const requestedGroupId = input.requestedGroupId.trim();
+  if (!requestedGroupId) throw new AuthError("Select a team", 400);
+  await assertRequestableTeam(requestedGroupId);
+
+  const { data, error } = await serviceClient()
+    .from("profiles")
+    .update({ requested_group_id: requestedGroupId })
+    .eq("id", input.userId)
+    .eq("status", "pending")
+    .select("id");
+  if (error) throw error;
+  if (!data || data.length === 0) {
+    throw new AuthError("Only accounts waiting for approval can choose a team", 409);
+  }
+  return { requestedGroupId };
 }

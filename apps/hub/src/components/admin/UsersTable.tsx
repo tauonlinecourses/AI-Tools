@@ -48,6 +48,11 @@ export function UsersTable({
             >
               <td className="px-4 py-3 font-medium text-surface-900">
                 {u.email || "—"}
+                {u.universityConnected && (
+                  <span className="ms-2 align-middle">
+                    <Badge size="sm">{t.universityConnected}</Badge>
+                  </span>
+                )}
               </td>
               <td className="px-4 py-3 text-surface-600">
                 {u.displayName || "—"}

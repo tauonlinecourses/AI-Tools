@@ -8,6 +8,7 @@ export function UserMenu({
   email,
   groupNames,
   onSignOut,
+  onConnectUniversity,
 }: {
   locale: Locale;
   /** Shown next to the avatar (profiles.display_name / email local-part). */
@@ -16,6 +17,8 @@ export function UserMenu({
   email?: string | null;
   groupNames: string[];
   onSignOut: () => void;
+  /** Shown when set: attach a university (Google) login to this account. */
+  onConnectUniversity?: () => void;
 }) {
   const changePasswordHref =
     locale === "en" ? "/en/auth/change-password" : "/auth/change-password";
@@ -115,6 +118,19 @@ export function UserMenu({
               </p>
             )}
           </div>
+          {onConnectUniversity && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                onConnectUniversity();
+              }}
+              className="w-full rounded-control px-3 py-2 text-start text-xs font-semibold text-surface-700 transition-colors duration-fast hover:bg-surface-50"
+            >
+              {locale === "he" ? "חיבור חשבון אוניברסיטאי" : "Connect university account"}
+            </button>
+          )}
           <Link
             role="menuitem"
             to={changePasswordHref}

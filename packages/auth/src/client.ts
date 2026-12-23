@@ -1,5 +1,9 @@
 import { createClient, type Session, type SupabaseClient, type User } from "@supabase/supabase-js";
-import { normalizeAccountStatus, type AccountStatus } from "./constants.js";
+import {
+  normalizeAccountStatus,
+  UNIVERSITY_LOGIN_DOMAIN,
+  type AccountStatus,
+} from "./constants.js";
 import { getPlatformPublicConfig, requirePlatformPublicConfig } from "./env.js";
 
 let browserClient: SupabaseClient | null = null;
@@ -145,6 +149,70 @@ export async function signInWithPassword(
   return data.session;
 }
 
+/**
+ * Drops everything from `#` on. Supabase appends the login after a `#`; a
+ * leftover one (even a bare trailing `#`) gives `##access_token=…`, which the
+ * client does not read, so the user lands back on the login screen.
+ */
+export function withoutHash(url: string): string {
+  const at = url.indexOf("#");
+  return at < 0 ? url : url.slice(0, at);
+}
+
+/**
+ * Google sign-in on TAU's domain: opens TAU's login page; basic profile only.
+ * No `prompt`: with one TAU account already signed in to the browser, Google
+ * goes straight back to the hub (it still shows its chooser when needed).
+ */
+const UNIVERSITY_OAUTH_OPTIONS = {
+  scopes: "openid email profile",
+  queryParams: { hd: UNIVERSITY_LOGIN_DOMAIN },
+};
+
+/**
+ * University login: Google sign-in limited to TAU's Google domain, which
+ * hands the user to TAU's own login page. `hd` only picks the page; the
+ * database hook is what refuses other accounts. The browser leaves the page
+ * and comes back to `redirectTo` (must be in Supabase's redirect allow list).
+ */
+export async function signInWithUniversity(redirectTo: string): Promise<void> {
+  const { error } = await getPlatformClient().auth.signInWithOAuth({
+    provider: "google",
+    options: { redirectTo: withoutHash(redirectTo), ...UNIVERSITY_OAUTH_OPTIONS },
+  });
+  if (error) throw error;
+}
+
+/**
+ * Attaches a university (Google) login to the signed-in account, which keeps
+ * its own email. Needs "Allow manual linking" on in Supabase Auth settings.
+ * The browser leaves and comes back to `redirectTo` with the same account.
+ */
+export async function connectUniversityAccount(redirectTo: string): Promise<void> {
+  const { error } = await getPlatformClient().auth.linkIdentity({
+    provider: "google",
+    options: { redirectTo: withoutHash(redirectTo), ...UNIVERSITY_OAUTH_OPTIONS },
+  });
+  if (error) throw error;
+}
+
+/** True when the signed-in account has a university (Google) login attached. */
+export function hasUniversityLogin(user: User | null | undefined): boolean {
+  const providers = user?.app_metadata?.providers;
+  return Array.isArray(providers) && providers.includes("google");
+}
+
+/** Removes the Google login from the signed-in account (wrong account attached). */
+export async function disconnectUniversityAccount(): Promise<void> {
+  const client = getPlatformClient();
+  const { data, error } = await client.auth.getUserIdentities();
+  if (error) throw error;
+  const google = data?.identities.find((i) => i.provider === "google");
+  if (!google) return;
+  const { error: unlinkErr } = await client.auth.unlinkIdentity(google);
+  if (unlinkErr) throw unlinkErr;
+}
+
 export async function signOut(): Promise<void> {
   const { error } = await getPlatformClient().auth.signOut();
   if (error) throw error;
@@ -256,6 +324,10 @@ export {
   isAdminFromGroups,
   isAdminGroupSlug,
   isPlatformToolId,
+  isUniversityEmail,
+  toUniversityLoginEmail,
+  UNIVERSITY_LOGIN_DOMAIN,
+  UNIVERSITY_STAFF_DOMAIN,
 } from "./constants.js";
 export type { PlatformToolId } from "./constants.js";
 

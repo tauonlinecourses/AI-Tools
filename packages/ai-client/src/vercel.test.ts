@@ -115,7 +115,7 @@ describe("app chat routes", () => {
 
   it("exist only for tools that have AI tasks", () => {
     expect(routes.map((r) => r.app).sort()).toEqual(
-      ["tau-support", "tool-starter", "video-curator", "virtual-support"]
+      ["tau-support", "video-curator", "virtual-support"]
     );
   });
 

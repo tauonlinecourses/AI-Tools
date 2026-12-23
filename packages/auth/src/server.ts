@@ -10,8 +10,13 @@ import {
 export {
   ADMIN_GROUP_SLUG,
   PLATFORM_TOOL_IDS,
+  isAdminGroupSlug,
   isPlatformToolId,
+  isUniversityEmail,
   normalizeAccountStatus,
+  toUniversityLoginEmail,
+  UNIVERSITY_LOGIN_DOMAIN,
+  UNIVERSITY_STAFF_DOMAIN,
   type AccountStatus,
   type PlatformToolId,
 } from "./constants";
