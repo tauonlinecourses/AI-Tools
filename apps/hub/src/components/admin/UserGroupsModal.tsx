@@ -3,6 +3,7 @@ import { Button } from "@workspace/ui";
 import type { Locale } from "../../i18n";
 import {
   ensureAdminInviteLink,
+  moveUserToUniversityLogin,
   saveUserGroups,
   type AdminGroupRow,
   type AdminUserRow,
@@ -37,6 +38,22 @@ export function UserGroupsModal({
     showInvite && !user.inviteLink
   );
   const [copied, setCopied] = useState(false);
+  const canMoveLogin = user.email.trim().toLowerCase().endsWith("@tauex.tau.ac.il");
+  const [moving, setMoving] = useState(false);
+  const [movedTo, setMovedTo] = useState<string | null>(null);
+
+  async function moveLogin() {
+    if (moving || !window.confirm(`${t.moveLoginConfirm}\n${user.email}`)) return;
+    setMoving(true);
+    setError(null);
+    try {
+      setMovedTo(await moveUserToUniversityLogin(user.id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Move failed");
+    } finally {
+      setMoving(false);
+    }
+  }
 
   useEffect(() => {
     if (!showInvite || user.inviteLink) return;
@@ -146,6 +163,27 @@ export function UserGroupsModal({
                 </Button>
               </div>
             ) : null}
+          </div>
+        )}
+
+        {canMoveLogin && (
+          <div className="mt-4 space-y-2 border-t border-surface-200 pt-4">
+            <p className="text-xs text-surface-500">{t.moveLoginHint}</p>
+            {movedTo ? (
+              <p className="text-xs font-semibold text-surface-900">
+                {t.moveLoginDone} <span dir="ltr">{movedTo}</span>
+              </p>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                loading={moving}
+                onClick={() => void moveLogin()}
+              >
+                {t.moveLogin}
+              </Button>
+            )}
           </div>
         )}
 

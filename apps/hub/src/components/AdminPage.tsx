@@ -21,13 +21,14 @@ import { InviteUserModal } from "./admin/InviteUserModal";
 import { ToolDocsTab } from "./admin/ToolDocsTab";
 import { UserGroupsModal } from "./admin/UserGroupsModal";
 import { UsersTable } from "./admin/UsersTable";
+import { WhitelistTab } from "./admin/WhitelistTab";
 import {
   UsersToolbar,
   type SortKey,
   type StatusFilter,
 } from "./admin/UsersToolbar";
 
-type Tab = "users" | "groups" | "docs";
+type Tab = "users" | "groups" | "whitelist" | "docs";
 
 export function AdminPage({
   locale,
@@ -242,6 +243,18 @@ export function AdminPage({
           </button>
           <button
             type="button"
+            onClick={() => switchTab("whitelist")}
+            className={[
+              "rounded-control px-3 py-1.5 text-xs font-semibold transition-colors",
+              tab === "whitelist"
+                ? "bg-black text-white"
+                : "border border-gray-200 bg-white text-gray-700 hover:bg-gray-50",
+            ].join(" ")}
+          >
+            {t.whitelistTab}
+          </button>
+          <button
+            type="button"
             onClick={() => switchTab("docs")}
             className={[
               "rounded-control px-3 py-1.5 text-xs font-semibold transition-colors",
@@ -284,6 +297,8 @@ export function AdminPage({
               onRemove={(u) => void onRemove(u)}
             />
           </div>
+        ) : tab === "whitelist" ? (
+          <WhitelistTab locale={locale} groups={groups} />
         ) : tab === "docs" ? (
           <ToolDocsTab groups={groups} />
         ) : (

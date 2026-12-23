@@ -215,3 +215,48 @@ export async function removeAdminUser(userId: string): Promise<void> {
   });
   await parseJson<{ removed: true }>(res);
 }
+
+/** University login whitelist entry (login email is `x@mail.tau.ac.il`). */
+export type AllowedEmailRow = {
+  email: string;
+  username: string;
+  groups: AdminGroupSummary[];
+  addedAt: string;
+  claimed: boolean;
+};
+
+export async function fetchAllowedEmails(): Promise<AllowedEmailRow[]> {
+  const res = await authFetch("/api/admin?resource=whitelist");
+  const data = await parseJson<{ entries: AllowedEmailRow[] }>(res);
+  return data.entries ?? [];
+}
+
+/** `emails` may be pasted text; the server splits it and maps tauex to the login email. */
+export async function addAllowedEmails(input: {
+  emails: string;
+  groupIds: string[];
+}): Promise<{ added: string[] }> {
+  const res = await authFetch("/api/admin", {
+    method: "POST",
+    body: JSON.stringify({ action: "addAllowedEmails", ...input }),
+  });
+  return parseJson<{ added: string[] }>(res);
+}
+
+export async function removeAllowedEmail(email: string): Promise<void> {
+  const res = await authFetch("/api/admin", {
+    method: "POST",
+    body: JSON.stringify({ action: "removeAllowedEmail", email }),
+  });
+  await parseJson<{ removed: true }>(res);
+}
+
+/** Moves a tauex account's login email to mail.tau.ac.il (university login). */
+export async function moveUserToUniversityLogin(userId: string): Promise<string> {
+  const res = await authFetch("/api/admin", {
+    method: "POST",
+    body: JSON.stringify({ action: "moveToUniversityLogin", userId }),
+  });
+  const data = await parseJson<{ email: string }>(res);
+  return data.email;
+}

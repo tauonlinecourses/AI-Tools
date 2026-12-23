@@ -12,6 +12,7 @@ export {
   getPlatformAccessToken,
   getPlatformUser,
   signInWithPassword,
+  signInWithUniversity,
   signOut,
   setPlatformSession,
   listAllowedToolIds,
@@ -37,6 +38,10 @@ export {
   isAdminFromGroups,
   isAdminGroupSlug,
   isPlatformToolId,
+  isUniversityEmail,
+  toUniversityLoginEmail,
+  UNIVERSITY_LOGIN_DOMAIN,
+  UNIVERSITY_STAFF_DOMAIN,
 } from "./client.js";
 
 export type {

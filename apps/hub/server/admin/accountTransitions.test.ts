@@ -10,6 +10,8 @@ const db = vi.hoisted(() => ({
   inviteFails: false,
   generateLinkFails: false,
   deleted: [] as string[],
+  createUserCalls: [] as Record<string, unknown>[],
+  inviteOptions: [] as Record<string, unknown>[],
 }));
 
 function fakeTable(name: string) {
@@ -97,19 +99,21 @@ const fakeClient = {
         removeAccount(id);
         return { error: null };
       },
-      inviteUserByEmail: async (email: string) => {
+      inviteUserByEmail: async (email: string, options: Record<string, unknown> = {}) => {
+        db.inviteOptions.push(options);
         if (db.inviteFails) return { data: { user: null }, error: { message: "smtp down" } };
         const user: AuthUser = { id: `new-${email}`, email };
         db.users.push(user);
         return { data: { user }, error: null };
       },
-      createUser: async ({
-        email,
-      }: {
+      createUser: async (attrs: {
         email: string;
         email_confirm?: boolean;
+        app_metadata?: Record<string, unknown>;
         user_metadata?: Record<string, unknown>;
       }) => {
+        const { email } = attrs;
+        db.createUserCalls.push(attrs);
         if (db.generateLinkFails) {
           return { data: { user: null }, error: { message: "create failed" } };
         }
@@ -182,6 +186,8 @@ beforeEach(() => {
   db.inviteFails = false;
   db.generateLinkFails = false;
   db.deleted = [];
+  db.createUserCalls = [];
+  db.inviteOptions = [];
 });
 
 describe("approveUser", () => {
@@ -265,6 +271,18 @@ describe("sendInviteEmail", () => {
     db.inviteFails = true;
     await expect(sendInviteEmail({ email })).rejects.toMatchObject({ statusCode: 400 });
     expect(status(`restored-${email}`)).toBe("approved");
+  });
+
+  // The handle_new_user trigger trusts only app_metadata (clients can set
+  // user_metadata), so the server must never pass status in user_metadata.
+  it("passes status only through server-only app_metadata", async () => {
+    addUser("u1", "approved");
+    db.tables.group_members.push({ user_id: "u1", group_id: "g1" });
+    db.inviteFails = true;
+    await expect(sendInviteEmail({ email })).rejects.toMatchObject({ statusCode: 400 });
+    expect(db.inviteOptions[0]).not.toHaveProperty("data");
+    expect(db.createUserCalls[0]?.app_metadata).toEqual({ status: "approved" });
+    expect(db.createUserCalls[0]).not.toHaveProperty("user_metadata");
   });
 
   it("says so when the user cannot be restored", async () => {

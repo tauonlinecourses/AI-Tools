@@ -20,6 +20,7 @@ import {
   listUserGroups,
   setPlatformSessionEndedListener,
   signInWithPassword,
+  signInWithUniversity as platformSignInWithUniversity,
   signOut as platformSignOut,
   type AccountStatus,
   type PlatformGroup,
@@ -70,6 +71,8 @@ type AuthState = {
   /** True when the login ended without this tab's own sign-out. */
   sessionEnded: boolean;
   signIn: (email: string, password: string) => Promise<void>;
+  /** Leaves the page for TAU's login; the session arrives on return to `redirectTo`. */
+  signInWithUniversity: (redirectTo: string) => Promise<void>;
   signOut: () => Promise<void>;
   refreshAllowedTools: () => Promise<void>;
   refreshGroups: () => Promise<void>;
@@ -204,6 +207,10 @@ export function PlatformAuthProvider({ children }: { children: ReactNode }) {
     await syncMembership(s.user.id);
   }, [syncMembership]);
 
+  const signInWithUniversity = useCallback(async (redirectTo: string) => {
+    await platformSignInWithUniversity(redirectTo);
+  }, []);
+
   const signOut = useCallback(async () => {
     signingOutRef.current = true;
     try {
@@ -231,6 +238,7 @@ export function PlatformAuthProvider({ children }: { children: ReactNode }) {
       mustSetPassword,
       sessionEnded,
       signIn,
+      signInWithUniversity,
       signOut,
       refreshAllowedTools,
       refreshGroups,
@@ -248,6 +256,7 @@ export function PlatformAuthProvider({ children }: { children: ReactNode }) {
       mustSetPassword,
       sessionEnded,
       signIn,
+      signInWithUniversity,
       signOut,
       refreshAllowedTools,
       refreshGroups,

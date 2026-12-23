@@ -39,11 +39,12 @@ export async function inviteUser(input: {
   const redirectTo = resolveInviteRedirectTo(input.redirectTo);
 
   // createUser (not generateLink) so the shareable URL is our durable hub link,
-  // not a one-time Supabase invite OTP.
+  // not a one-time Supabase invite OTP. Status goes in app_metadata: the
+  // handle_new_user trigger ignores user_metadata, which clients can set.
   const created = await admin.auth.admin.createUser({
     email,
     email_confirm: true,
-    user_metadata: { status: "approved" },
+    app_metadata: { status: "approved" },
   });
   if (created.error || !created.data.user?.id) {
     throw new AuthError(created.error?.message || "Invite failed", 400);
@@ -117,9 +118,10 @@ export async function sendInviteEmail(input: {
     throw new AuthError(delErr.message || "Could not prepare invite email", 400);
   }
 
+  // inviteUserByEmail can only set user_metadata, which the trigger ignores, so
+  // the new profile starts pending; ensureProfileStatus approves it below.
   const invite = await admin.auth.admin.inviteUserByEmail(email, {
     redirectTo,
-    data: { status: "approved" },
   });
   if (invite.error || !invite.data.user) {
     const message = invite.error?.message || "Invite email failed";

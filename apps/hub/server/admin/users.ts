@@ -5,6 +5,7 @@ import {
   AuthError,
   createPlatformServiceClient as serviceClient,
   normalizeAccountStatus,
+  toUniversityLoginEmail,
 } from "@workspace/auth/server";
 import { durableInviteLink } from "./inviteTokens";
 import { setUserGroups } from "./membership";
@@ -214,4 +215,51 @@ export async function removeUser(input: {
     throw new AuthError(delErr.message || "Failed to remove user", 400);
   }
   return { removed: true };
+}
+
+/**
+ * Moves an account's login email from `x@tauex.tau.ac.il` to
+ * `x@mail.tau.ac.il`, so university (Google) sign-in lands on this same
+ * account. Password, teams and status stay; password sign-in with the tauex
+ * address keeps working.
+ */
+export async function moveToUniversityLogin(input: {
+  userId: string;
+}): Promise<{ email: string }> {
+  const userId = input.userId.trim();
+  if (!userId) throw new AuthError("userId is required", 400);
+
+  const admin = serviceClient();
+  const { data: authData, error: getErr } =
+    await admin.auth.admin.getUserById(userId);
+  if (getErr) throw getErr;
+  const current = authData.user?.email?.trim().toLowerCase() ?? "";
+  if (!authData.user || !current) throw new AuthError("User not found", 404);
+
+  const target = toUniversityLoginEmail(current);
+  if (target === current) {
+    throw new AuthError("Only tauex addresses can be moved", 400);
+  }
+
+  const { data: list, error: listErr } = await admin.auth.admin.listUsers({
+    page: 1,
+    perPage: 1000,
+  });
+  if (listErr) throw listErr;
+  const clash = (list.users ?? []).find(
+    (u) => u.id !== userId && u.email?.trim().toLowerCase() === target
+  );
+  if (clash) {
+    throw new AuthError(
+      "Another account already uses the university login email; remove one of them first",
+      409
+    );
+  }
+
+  const { error: upErr } = await admin.auth.admin.updateUserById(userId, {
+    email: target,
+    email_confirm: true,
+  });
+  if (upErr) throw new AuthError(upErr.message || "Could not move the user", 400);
+  return { email: target };
 }

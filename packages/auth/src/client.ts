@@ -1,5 +1,10 @@
 import { createClient, type Session, type SupabaseClient, type User } from "@supabase/supabase-js";
-import { normalizeAccountStatus, type AccountStatus } from "./constants.js";
+import {
+  normalizeAccountStatus,
+  toUniversityLoginEmail,
+  UNIVERSITY_LOGIN_DOMAIN,
+  type AccountStatus,
+} from "./constants.js";
 import { getPlatformPublicConfig, requirePlatformPublicConfig } from "./env.js";
 
 let browserClient: SupabaseClient | null = null;
@@ -132,17 +137,51 @@ export async function getPlatformUser(): Promise<User | null> {
   return data.user;
 }
 
+/**
+ * Password sign-in (backup to university login). A `tauex` address is tried
+ * as its `mail.tau.ac.il` login email first, then as typed, so it works both
+ * before and after an account's login email is moved.
+ */
 export async function signInWithPassword(
   email: string,
   password: string
 ): Promise<Session> {
-  const { data, error } = await getPlatformClient().auth.signInWithPassword({
-    email: email.trim(),
-    password,
+  const typed = email.trim();
+  const loginEmail = toUniversityLoginEmail(typed);
+  const candidates =
+    loginEmail === typed.toLowerCase() ? [typed] : [loginEmail, typed];
+  let lastError: unknown = null;
+  for (const candidate of candidates) {
+    const { data, error } = await getPlatformClient().auth.signInWithPassword({
+      email: candidate,
+      password,
+    });
+    if (error) {
+      lastError = error;
+      continue;
+    }
+    if (!data.session) throw new Error("Login succeeded but no session was returned");
+    return data.session;
+  }
+  throw lastError;
+}
+
+/**
+ * University login: Google sign-in limited to TAU's Google domain, which
+ * hands the user to TAU's own login page. `hd` only picks the page; the
+ * database hook is what refuses other accounts. The browser leaves the page
+ * and comes back to `redirectTo` (must be in Supabase's redirect allow list).
+ */
+export async function signInWithUniversity(redirectTo: string): Promise<void> {
+  const { error } = await getPlatformClient().auth.signInWithOAuth({
+    provider: "google",
+    options: {
+      redirectTo,
+      scopes: "openid email profile",
+      queryParams: { hd: UNIVERSITY_LOGIN_DOMAIN, prompt: "select_account" },
+    },
   });
   if (error) throw error;
-  if (!data.session) throw new Error("Login succeeded but no session was returned");
-  return data.session;
 }
 
 export async function signOut(): Promise<void> {
@@ -256,6 +295,10 @@ export {
   isAdminFromGroups,
   isAdminGroupSlug,
   isPlatformToolId,
+  isUniversityEmail,
+  toUniversityLoginEmail,
+  UNIVERSITY_LOGIN_DOMAIN,
+  UNIVERSITY_STAFF_DOMAIN,
 } from "./constants.js";
 export type { PlatformToolId } from "./constants.js";
 

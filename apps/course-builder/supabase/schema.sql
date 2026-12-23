@@ -186,6 +186,9 @@ group by s.id;
 -- ============================================================
 -- PLATFORM IDENTITY (hub Auth + group tool permissions)
 -- Full DDL: migrations/007_platform_auth_groups.sql
+-- New-account trigger (handle_new_user): 028 (pending by default) and 029
+-- (university login whitelist: allowed_emails / allowed_email_groups,
+-- service role only; signup domain hook hook_restrict_signup_domain).
 -- ============================================================
 
 create table if not exists profiles (
@@ -228,7 +231,9 @@ create table if not exists auth_handoff_codes (
 );
 
 -- ============================================================
--- RLS — course data: authenticated staff only
+-- RLS — course data: approved users with the course-builder tool only
+-- (migrations/027_course_builder_tool_access.sql; user_has_tool_access is
+-- defined in 007/011 and already requires profiles.status = 'approved')
 -- ============================================================
 
 alter table courses enable row level security;
@@ -238,29 +243,35 @@ alter table components enable row level security;
 alter table component_comments enable row level security;
 alter table page_comments enable row level security;
 
-create policy "authenticated_all" on courses
+create policy "course_builder_users_all" on courses
   for all to authenticated
-  using (true) with check (true);
+  using ((select public.user_has_tool_access('course-builder')))
+  with check ((select public.user_has_tool_access('course-builder')));
 
-create policy "authenticated_all" on sections
+create policy "course_builder_users_all" on sections
   for all to authenticated
-  using (true) with check (true);
+  using ((select public.user_has_tool_access('course-builder')))
+  with check ((select public.user_has_tool_access('course-builder')));
 
-create policy "authenticated_all" on pages
+create policy "course_builder_users_all" on pages
   for all to authenticated
-  using (true) with check (true);
+  using ((select public.user_has_tool_access('course-builder')))
+  with check ((select public.user_has_tool_access('course-builder')));
 
-create policy "authenticated_all" on components
+create policy "course_builder_users_all" on components
   for all to authenticated
-  using (true) with check (true);
+  using ((select public.user_has_tool_access('course-builder')))
+  with check ((select public.user_has_tool_access('course-builder')));
 
-create policy "authenticated_all" on component_comments
+create policy "course_builder_users_all" on component_comments
   for all to authenticated
-  using (true) with check (true);
+  using ((select public.user_has_tool_access('course-builder')))
+  with check ((select public.user_has_tool_access('course-builder')));
 
-create policy "authenticated_all" on page_comments
+create policy "course_builder_users_all" on page_comments
   for all to authenticated
-  using (true) with check (true);
+  using ((select public.user_has_tool_access('course-builder')))
+  with check ((select public.user_has_tool_access('course-builder')));
 
 -- ============================================================
 -- MBZ roundtrip (see migrations/016_course_mbz_roundtrip.sql)
@@ -295,13 +306,18 @@ create table course_mbz_bindings (
 alter table course_mbz_sources enable row level security;
 alter table course_mbz_bindings enable row level security;
 
-create policy "authenticated_all" on course_mbz_sources
+create policy "course_builder_users_all" on course_mbz_sources
   for all to authenticated
-  using (true) with check (true);
+  using ((select public.user_has_tool_access('course-builder')))
+  with check ((select public.user_has_tool_access('course-builder')));
 
-create policy "authenticated_all" on course_mbz_bindings
+create policy "course_builder_users_all" on course_mbz_bindings
   for all to authenticated
-  using (true) with check (true);
+  using ((select public.user_has_tool_access('course-builder')))
+  with check ((select public.user_has_tool_access('course-builder')));
+
+-- Storage bucket course-mbz: policy "course_mbz_course_builder_users_all" on
+-- storage.objects (bucket_id = 'course-mbz' + the same tool check); see 027.
 
 -- ============================================================
 -- User templates (see migrations/022_user_templates.sql)
@@ -326,5 +342,11 @@ alter table user_templates enable row level security;
 
 create policy "user_templates_own" on user_templates
   for all to authenticated
-  using (owner_id = auth.uid())
-  with check (owner_id = auth.uid());
+  using (
+    owner_id = auth.uid()
+    and (select public.user_has_tool_access('course-builder'))
+  )
+  with check (
+    owner_id = auth.uid()
+    and (select public.user_has_tool_access('course-builder'))
+  );

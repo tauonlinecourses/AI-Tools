@@ -63,6 +63,22 @@ export function copy(locale: Locale) {
       loadingInviteLink: "טוען קישור הזמנה…",
       requestedGroup: "צוות מבוקש",
       done: "סיום",
+      whitelistTab: "גישה מראש",
+      moveLogin: "העברה לכניסה אוניברסיטאית",
+      moveLoginHint:
+        "משנה את אימייל הכניסה ל־mail.tau.ac.il כדי שהכניסה עם החשבון האוניברסיטאי תגיע לחשבון הזה. הסיסמה, הצוותים והסטטוס נשארים.",
+      moveLoginConfirm: "להעביר את המשתמש לכניסה אוניברסיטאית?",
+      moveLoginDone: "הועבר. אימייל הכניסה החדש:",
+      whitelistHint:
+        "אנשים ברשימה מאושרים אוטומטית, עם הצוותים שנבחרו, בכניסה הראשונה עם החשבון האוניברסיטאי.",
+      whitelistEmails: "כתובות tauex (אפשר כמה, מופרדות בפסיק או בשורה חדשה)",
+      whitelistAdd: "הוספה לרשימה",
+      whitelistAdded: "נוספו לרשימה",
+      whitelistEmpty: "הרשימה ריקה",
+      whitelistUser: "שם משתמש",
+      whitelistWaiting: "טרם נכנס",
+      whitelistClaimed: "נכנס",
+      whitelistRemoveConfirm: "להסיר מהרשימה? (חשבון שכבר נוצר לא יושפע)",
     };
   }
   return {
@@ -126,6 +142,22 @@ export function copy(locale: Locale) {
     loadingInviteLink: "Loading invite link…",
     requestedGroup: "Requested team",
     done: "Done",
+    whitelistTab: "Pre-approved",
+    moveLogin: "Move to university login",
+    moveLoginHint:
+      "Changes the login email to mail.tau.ac.il so university sign-in reaches this account. Password, teams and status stay.",
+    moveLoginConfirm: "Move this user to university login?",
+    moveLoginDone: "Moved. New login email:",
+    whitelistHint:
+      "People on this list are approved automatically, with the chosen teams, the first time they sign in with their university account.",
+    whitelistEmails: "tauex addresses (several allowed, separated by commas or new lines)",
+    whitelistAdd: "Add to list",
+    whitelistAdded: "Added to the list",
+    whitelistEmpty: "The list is empty",
+    whitelistUser: "Username",
+    whitelistWaiting: "Not signed in yet",
+    whitelistClaimed: "Signed in",
+    whitelistRemoveConfirm: "Remove from the list? (An account already created is not affected.)",
   };
 }
 
