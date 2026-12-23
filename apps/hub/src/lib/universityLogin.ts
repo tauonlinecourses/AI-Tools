@@ -1,8 +1,30 @@
 import { authFetch } from "@workspace/auth/client";
 
-/** Off until Google sign-in is set up in Supabase (see security.md). */
+const TESTER_KEY = "hub.universityLoginTester";
+
+/**
+ * Testers on the live site before the button is on for everyone: opening the
+ * hub with `?uni=1` remembers it in this browser (`?uni=0` forgets it).
+ */
+function readTesterSwitch(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const param = new URLSearchParams(window.location.search).get("uni");
+    if (param === "1") localStorage.setItem(TESTER_KEY, "1");
+    if (param === "0") localStorage.removeItem(TESTER_KEY);
+    return localStorage.getItem(TESTER_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * University login button and "Connect university account": on for everyone
+ * with `VITE_UNIVERSITY_LOGIN=1`, otherwise only for testers (`?uni=1`).
+ */
 export const UNIVERSITY_LOGIN_ENABLED =
-  (import.meta.env.VITE_UNIVERSITY_LOGIN as string | undefined)?.trim() === "1";
+  (import.meta.env.VITE_UNIVERSITY_LOGIN as string | undefined)?.trim() === "1" ||
+  readTesterSwitch();
 
 export type FinishUniversityLoginResult =
   | { status: "none" }
