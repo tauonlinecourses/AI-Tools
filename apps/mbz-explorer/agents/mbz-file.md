@@ -139,7 +139,7 @@ Binary content lives at `files/<first2hex>/<hash>` — **content-addressed**, no
 | `summary` | Schema yes, body custom | HTML (XML-entity escaped) |
 | `component` / `itemid` | Yes | Used for Moodle 4.x **subsection** delegation |
 
-**Important:** Activity order comes from `<sequence>`, not folder listing order.
+**Important:** Activity order comes from `<sequence>`, not folder listing order. That holds for *reading* a backup; on restore Moodle ignores `<sequence>` and follows the activity list in `moodle_backup.xml`.
 
 #### `inforef.xml` (sections & activities) — structured
 

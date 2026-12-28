@@ -52,3 +52,10 @@ export {
   rebuildSequence,
   encodeVfsText,
 } from "./write";
+export {
+  patchBackupManifest,
+  patchSectionNumber,
+  patchModuleSectionNumber,
+  refreshArchiveIndex,
+  type BackupManifestPatch,
+} from "./manifest";

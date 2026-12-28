@@ -182,6 +182,11 @@ export function resolvePluginfileHtml(
   );
 }
 
+/** Moodle stores file names URL-encoded inside HTML. */
+function pluginfileToken(filename: string): string {
+  return `@@PLUGINFILE@@/${filename.split("/").map(encodeURIComponent).join("/")}`;
+}
+
 /**
  * On export: turn known Moodle pluginfile https URLs back into @@PLUGINFILE@@/filename.
  * Unknown / user-overridden URLs stay as-is.
@@ -194,11 +199,11 @@ export function remapUrlToPluginfileToken(
   const trimmed = url.trim();
   if (!trimmed || !map) return trimmed;
   const filename = map.byUrl[trimmed];
-  if (filename) return `@@PLUGINFILE@@/${filename}`;
+  if (filename) return pluginfileToken(filename);
   // Also match if query/hash differs slightly
   const bare = trimmed.split("?")[0]?.split("#")[0] ?? trimmed;
   const byBare = map.byUrl[bare];
-  if (byBare) return `@@PLUGINFILE@@/${byBare}`;
+  if (byBare) return pluginfileToken(byBare);
   return trimmed;
 }
 

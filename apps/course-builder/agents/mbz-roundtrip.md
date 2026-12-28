@@ -6,7 +6,7 @@ Course Builder can import a Moodle `.mbz` as an editable course and later downlo
 
 1. **Import** (`CoursesPage` → ייבא גיבוי): detect `.mbz` / zip → `importCourseFromMbz` → parse → map → insert course + bindings + **metadata only** (`source_sha1`, filename, archive kind). The multi‑hundred‑MB archive is **not** uploaded to Supabase and **not** kept in IndexedDB.
 2. **Edit** in Course Builder as usual (sections / pages / text / buttons). What lives in Supabase is normal course rows (small).
-3. **Export** (`CourseShell` → הורד MBZ): file picker asks for the **same original `.mbz`**; SHA-1 must match import → patch in the browser → download. Zero File storage usage.
+3. **Export** (`CourseShell` → הורד MBZ): a short prompt explains why, then a file picker asks for the **same original `.mbz`**; SHA-1 must match import → patch in the browser → summary dialog → download. Zero File storage usage.
 
 ### Why not store the archive?
 
@@ -23,7 +23,7 @@ JSON **שמירת גיבוי** / `.coursebuilder.json` remains a separate path.
 | `page` / `label` | Page HTML is **split** into ordered CB components via `mbzHtmlSplit.ts` (see below). |
 | `resource` | Page: intro HTML split + `button` (file binary stays in archive) |
 | `url` | Page: optional intro HTML split + `button` (`props.url`) |
-| `hvp` | Normal page: H5P Column/QuestionSet → intro HTML split + `question` blocks (TrueFalse → `yes_no` with `__correct`/`__incorrect`, MultiChoice → single/multiple). DragText/DragQuestion → text (+ implementer note). H5P JSON is **not** rewritten on export (name/sequence only). |
+| `hvp` | Normal page: H5P Column/QuestionSet → intro HTML split + `question` blocks (TrueFalse → `yes_no` with `__correct`/`__incorrect`, MultiChoice → single/multiple). DragText/DragQuestion → text (+ implementer note). H5P JSON is **not** rewritten on export (name/order only). |
 | `board` | Normal page: intro HTML split + `notes_board` (columns from Moodle board) |
 
 ### Page HTML → components (`mbzHtmlSplit.ts`)
@@ -62,7 +62,7 @@ Media-only blocks are never skipped as “empty.” Iframe wrappers that also co
 | Activity titled `עמוד ראשי` under a lesson | Also promoted onto the CB home page |
 | `subsection` | Expanded into parent CB section (or home); pointer preserved in Moodle sequence |
 
-**Home merge:** multiple Moodle labels/pages in the home section become one CB עמוד ראשי; each activity binding stores `componentStart`/`componentEnd` so export can patch each Moodle XML from its slice. Reordering home components after import can desync those ranges.
+**Home merge:** multiple Moodle labels/pages in the home section become one CB עמוד ראשי; each binding stores `componentStart` for their order, and export matches components back to their Moodle item by content, so adding or removing home components is safe.
 
 Other unsupported activities (`forum`, …) stay in the archive and in `<sequence>`; they are not CB pages.
 
@@ -74,10 +74,17 @@ Other unsupported activities (`forum`, …) stay in the archive and in `<sequenc
 
 ## Export rules
 
-- Patch only bound XML fields + section name/sequence; do not rewrite `files/`.
-- Soft-omit deleted mapped pages from `<sequence>` (do not delete activity folders).
-- CB-only pages added after import are skipped (Hebrew warning).
-- Sequence rebuild keeps unsupported cmids in stable relative slots (`rebuildSequence`).
+Code: `mbzExport.ts` (load, pack, download) → `mbzExportBuild.ts` (pure: original VFS + course → patched VFS, `changes`, `warnings`) with `mbzExportMatch.ts` (what was edited) and `mbzExportHtml.ts` (components → HTML).
+
+- **Untouched stays untouched.** Export maps the original file again, exactly as import does, and compares it with the course. An activity that still matches is not rewritten, so an export with no edits has byte-identical files. If the import mapping changes later, courses imported before the change look edited and get rewritten.
+- **Edited pages are rebuilt** from their components in simpler HTML. Original `<img>` tags (and ratio-box `<iframe>` tags) with the same address are reused; other wrapper styling is lost.
+- `url` / `resource`: the last button from import stands for the link / file and never goes into the description. `url` writes it to `<externalurl>`; a `resource` file cannot be changed.
+- **Structure lives in `moodle_backup.xml`.** Moodle ignores `<sequence>` on restore: it restores the activities listed in the manifest, in that order, and orders sections by `<number>`. Export updates the manifest, `<number>`, `<sectionnumber>` and `<sequence>` together (`patchBackupManifest`).
+- **Deleted pages** leave the manifest together with their `<settings>` entries — Moodle crashes on a setting whose activity is not listed. Their folders and files stay in the archive, unused.
+- **Deleted lessons** are removed only when nothing is left in them. If an activity CB does not show (forum, assignment, …) remains, the lesson is kept and the user is warned. Subsections emptied by deletions are removed.
+- **Home page:** each component goes back to the Moodle item it came from; new ones join the closest page / label / summary.
+- **Summary dialog** (`MbzExportSummary.tsx`) lists changes and everything left out before the download: CB-only pages and lessons, lesson dates, H5P and board-column edits, component types with no Moodle HTML, page moves across a subsection border.
+- Do not rewrite `files/`.
 
 ## Migration
 
@@ -85,4 +92,6 @@ Apply [`supabase/migrations/016_course_mbz_roundtrip.sql`](../supabase/migration
 
 ## Manual Moodle restore checkpoint
 
-After exporting a real fixture: restore into Moodle and confirm edited HTML/titles, preserved unsupported activities, `@@PLUGINFILE@@` images, and subsection nesting.
+Done once (2026-12-28, Moodle 4.5, small sandbox course, "delete contents then restore"): edited page text, page order, image buttons and preserved activities all came through. Not yet tried in Moodle: deleted pages or lessons, lesson reorder/rename, a large course.
+
+After exporting a real fixture: restore into Moodle and confirm edited HTML/titles, page and lesson order, deleted pages are gone, preserved unsupported activities, `@@PLUGINFILE@@` images, and subsection nesting.
