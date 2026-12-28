@@ -8,7 +8,35 @@ import { splitMoodleHtmlToComponents, type MappedComponent } from "./mbzHtmlSpli
 
 export type { MappedComponent };
 
-function libraryBase(library?: string): string {
+/** One Course Builder component and the H5P node it was read from. */
+export interface H5pPart {
+  component: MappedComponent;
+  /** `locked`: shown for reference only (drag activities, unknown types). */
+  role: "question" | "text" | "locked";
+  /** For example "H5P.MultiChoice 1.16". */
+  library: string;
+  params: Record<string, unknown>;
+  /** Index in the container's list, or -1 when the whole activity is one item. */
+  entry: number;
+  /** The list entry is this very node, not something that contains it. */
+  direct: boolean;
+}
+
+export interface H5pContent {
+  root: Record<string, unknown>;
+  /** For example "H5P.Column 1.22"; empty when the backup does not say. */
+  library: string;
+  /** The list of questions and texts (Column / QuestionSet), if the activity has one. */
+  entries: unknown[] | null;
+  parts: H5pPart[];
+}
+
+/** Part of every note that stands in for H5P content Course Builder cannot show. */
+export const H5P_NOTE = "יש להטמיע ידנית ב-Moodle";
+
+type Source = Pick<H5pPart, "role" | "library" | "params">;
+
+export function libraryBase(library?: string): string {
   if (!library) return "";
   return library.split(" ")[0] ?? library;
 }
@@ -17,7 +45,7 @@ function isTruthy(val: unknown): boolean {
   return val === true || val === 1 || val === "1" || val === "true";
 }
 
-function stripHtml(html: string): string {
+export function stripHtml(html: string): string {
   return unescapeXmlEntities(html)
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<\/p>/gi, "\n")
@@ -58,18 +86,20 @@ function extractIntroHtml(rawXml: string): string | null {
   return unescapeXmlEntities(body);
 }
 
-function pushText(out: MappedComponent[], html: string) {
+function pushText(out: H5pPart[], html: string, source: Source) {
   const trimmed = html.trim();
   if (!trimmed) return;
   out.push({
-    type: "text",
-    position: out.length,
-    props: { html: trimmed },
+    ...source,
+    entry: -1,
+    direct: false,
+    component: { type: "text", position: out.length, props: { html: trimmed } },
   });
 }
 
 function pushQuestion(
-  out: MappedComponent[],
+  out: H5pPart[],
+  source: Source,
   args: {
     questionType: QuestionType;
     prompt: string;
@@ -79,14 +109,10 @@ function pushQuestion(
 ) {
   if (!args.prompt.trim() && args.options.length === 0) return;
   out.push({
-    type: "question",
-    position: out.length,
-    props: {
-      questionType: args.questionType,
-      prompt: args.prompt,
-      options: args.options,
-      correctOptionId: args.correctOptionId,
-    },
+    ...source,
+    entry: -1,
+    direct: false,
+    component: { type: "question", position: out.length, props: { ...args } },
   });
 }
 
@@ -98,10 +124,10 @@ function pushQuestion(
 const YES_NO_CORRECT_ID = "__correct";
 const YES_NO_INCORRECT_ID = "__incorrect";
 
-function mapTrueFalse(params: Record<string, unknown>, out: MappedComponent[]) {
+function mapTrueFalse(library: string, params: Record<string, unknown>, out: H5pPart[]) {
   const prompt = stripHtml(String(params.question ?? ""));
   const correctIsTrue = isTruthy(params.correct);
-  pushQuestion(out, {
+  pushQuestion(out, { role: "question", library, params }, {
     questionType: "yes_no",
     prompt,
     options: [
@@ -112,7 +138,7 @@ function mapTrueFalse(params: Record<string, unknown>, out: MappedComponent[]) {
   });
 }
 
-function mapMultiChoice(params: Record<string, unknown>, out: MappedComponent[]) {
+function mapMultiChoice(library: string, params: Record<string, unknown>, out: H5pPart[]) {
   const prompt = stripHtml(String(params.question ?? ""));
   const answers = Array.isArray(params.answers) ? params.answers : [];
   const options: QuestionOption[] = [];
@@ -131,7 +157,7 @@ function mapMultiChoice(params: Record<string, unknown>, out: MappedComponent[])
     behaviour.singlePoint === true;
   const questionType: QuestionType =
     !forceSingle && correctIds.length > 1 ? "multiple_choice" : "single_choice";
-  pushQuestion(out, {
+  pushQuestion(out, { role: "question", library, params }, {
     questionType,
     prompt,
     options,
@@ -140,19 +166,25 @@ function mapMultiChoice(params: Record<string, unknown>, out: MappedComponent[])
   });
 }
 
-function mapDragText(params: Record<string, unknown>, out: MappedComponent[]) {
+function mapDragText(library: string, params: Record<string, unknown>, out: H5pPart[]) {
   const desc = stripHtml(String(params.taskDescription ?? ""));
   const field = String(params.textField ?? "");
   // Keep *word* markers visible for implementers
   const body = [desc, field].filter(Boolean).join("\n\n");
   if (body.trim()) {
-    pushText(out, `<p>${body.replace(/\n/g, "<br/>")}</p>`);
+    pushText(out, `<p>${body.replace(/\n/g, "<br/>")}</p>`, { role: "locked", library, params });
   }
 }
 
-function mapAdvancedText(params: Record<string, unknown>, out: MappedComponent[]) {
+function mapAdvancedText(library: string, params: Record<string, unknown>, out: H5pPart[]) {
   const text = String(params.text ?? "");
-  if (text.trim()) pushText(out, text);
+  if (text.trim()) pushText(out, text, { role: "text", library, params });
+}
+
+/** Drag activities keep an object under `question`, so only text counts. */
+function titleOf(params: Record<string, unknown>): string {
+  const text = [params.question, params.taskDescription].find((v) => typeof v === "string");
+  return stripHtml(String(text ?? ""));
 }
 
 const MAPPED_LIBS = new Set([
@@ -167,7 +199,7 @@ const MAPPED_LIBS = new Set([
 ]);
 
 /** Recursively collect mappable H5P content nodes in document order. */
-function walkH5pNode(node: unknown, out: MappedComponent[], seen = new Set<unknown>()) {
+function walkH5pNode(node: unknown, out: H5pPart[], seen = new Set<unknown>()) {
   if (!node || typeof node !== "object") return;
   if (seen.has(node)) return;
   seen.add(node);
@@ -205,10 +237,11 @@ function walkH5pNode(node: unknown, out: MappedComponent[], seen = new Set<unkno
 function walkLibrary(
   library: string,
   params: Record<string, unknown>,
-  out: MappedComponent[],
+  out: H5pPart[],
   seen: Set<unknown>
 ) {
   const base = libraryBase(library);
+  const locked: Source = { role: "locked", library, params };
   switch (base) {
     case "H5P.Column":
       if (Array.isArray(params.content)) {
@@ -221,32 +254,33 @@ function walkLibrary(
       }
       break;
     case "H5P.TrueFalse":
-      mapTrueFalse(params, out);
+      mapTrueFalse(library, params, out);
       break;
     case "H5P.MultiChoice":
-      mapMultiChoice(params, out);
+      mapMultiChoice(library, params, out);
       break;
     case "H5P.AdvancedText":
     case "H5P.Text":
-      mapAdvancedText(params, out);
+      mapAdvancedText(library, params, out);
       break;
     case "H5P.DragText":
-      mapDragText(params, out);
+      mapDragText(library, params, out);
       break;
     case "H5P.DragQuestion": {
       const before = out.length;
       // Pull any nested AdvancedText / questions from inside the drag activity
       for (const v of Object.values(params)) walkH5pNode(v, out, seen);
       if (out.length === before) {
-        const q = stripHtml(String(params.question ?? params.taskDescription ?? ""));
+        const q = titleOf(params);
         pushText(
           out,
           q
-            ? `<p>${q}</p><p><em>פעילות גרירה (H5P) — יש להטמיע ידנית ב-Moodle</em></p>`
-            : `<p><em>פעילות גרירה (H5P) — יש להטמיע ידנית ב-Moodle</em></p>`
+            ? `<p>${q}</p><p><em>פעילות גרירה (H5P) — ${H5P_NOTE}</em></p>`
+            : `<p><em>פעילות גרירה (H5P) — ${H5P_NOTE}</em></p>`,
+          locked
         );
       } else {
-        pushText(out, `<p><em>פעילות גרירה (H5P) — יש להטמיע ידנית ב-Moodle</em></p>`);
+        pushText(out, `<p><em>פעילות גרירה (H5P) — ${H5P_NOTE}</em></p>`, locked);
       }
       break;
     }
@@ -255,17 +289,62 @@ function walkLibrary(
       const before = out.length;
       for (const v of Object.values(params)) walkH5pNode(v, out, seen);
       if (out.length === before && MAPPED_LIBS.has(base) === false) {
-        const title = stripHtml(String(params.question ?? params.taskDescription ?? ""));
+        const title = titleOf(params);
         pushText(
           out,
           title
-            ? `<p>${title}</p><p><em>תוכן H5P (${base}) — יש להטמיע ידנית ב-Moodle</em></p>`
-            : `<p><em>תוכן H5P (${base || "לא ידוע"}) — יש להטמיע ידנית ב-Moodle</em></p>`
+            ? `<p>${title}</p><p><em>תוכן H5P (${base}) — ${H5P_NOTE}</em></p>`
+            : `<p><em>תוכן H5P (${base || "לא ידוע"}) — ${H5P_NOTE}</em></p>`,
+          locked
         );
       }
       break;
     }
   }
+}
+
+function xmlTag(rawXml: string, tag: string): string {
+  return rawXml.match(new RegExp(`<${tag}>([^<]*)</${tag}>`))?.[1]?.trim() ?? "";
+}
+
+/** Read an hvp.xml's questions and texts, each with the H5P node it came from. */
+export function readH5pContent(rawXml: string): H5pContent | null {
+  const root = extractJsonContent(rawXml) as Record<string, unknown> | null;
+  if (!root || typeof root !== "object") return null;
+  const name = xmlTag(rawXml, "machine_name");
+  const library = name
+    ? `${name} ${xmlTag(rawXml, "major_version")}.${xmlTag(rawXml, "minor_version")}`
+    : "";
+  const list =
+    name === "H5P.QuestionSet" ? root.questions : !name || name === "H5P.Column" ? root.content : null;
+  const entries = Array.isArray(list) ? list : null;
+  const parts: H5pPart[] = [];
+
+  if (entries) {
+    entries.forEach((entry, i) => {
+      const from = parts.length;
+      walkH5pNode(entry, parts);
+      const node = h5pEntryNode(entry);
+      for (const part of parts.slice(from)) {
+        part.entry = i;
+        part.direct = node?.params === part.params;
+      }
+    });
+  } else if (library) {
+    // The activity is a single item: its settings are the root itself
+    walkLibrary(library, root, parts, new Set([root]));
+  } else {
+    walkH5pNode(root, parts);
+  }
+  return { root, library, entries, parts };
+}
+
+/** The `{ library, params }` node of a Column or QuestionSet entry. */
+function h5pEntryNode(entry: unknown): Record<string, unknown> | null {
+  if (!entry || typeof entry !== "object") return null;
+  const rec = entry as Record<string, unknown>;
+  const node = rec.content && typeof rec.content === "object" ? rec.content : rec;
+  return node as Record<string, unknown>;
 }
 
 /** Build CB components from an hvp activity payload. */
@@ -280,11 +359,15 @@ export function mapHvpActivityToComponents(
     components.push(...splitMoodleHtmlToComponents(introHtml));
   }
 
-  const parsed = extractJsonContent(raw);
-  if (parsed) {
-    walkH5pNode(parsed, components);
+  const content = readH5pContent(raw);
+  if (content) {
+    components.push(...content.parts.map((part) => part.component));
   } else if (components.length === 0) {
-    pushText(components, `<p><em>לא ניתן היה לפענח את תוכן ה-H5P</em></p>`);
+    components.push({
+      type: "text",
+      position: 0,
+      props: { html: `<p><em>לא ניתן היה לפענח את תוכן ה-H5P</em></p>` },
+    });
   }
 
   // Re-number positions

@@ -201,7 +201,7 @@ function mapEditableActivity(
   let resourceFilename: string | null = null;
 
   if (modtype === "hvp") {
-    // Content maps into CB blocks; H5P JSON is not rewritten on MBZ export (name/sequence only).
+    // Content maps into CB blocks; export writes edits back (mbzExportHvp.ts).
     payloadField = null;
     const mapped = mapHvpActivityToComponents(vfs, activity);
     components = mapped.components;

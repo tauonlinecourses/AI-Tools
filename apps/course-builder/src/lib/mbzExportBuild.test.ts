@@ -86,6 +86,48 @@ const label = (id: number, html: string): FakeActivity => ({
   body: `<intro>${esc(html)}</intro>`,
 });
 
+const mc = (question: string, answers: [string, boolean][], extra: object = {}) => ({
+  library: "H5P.MultiChoice 1.16",
+  subContentId: "1b4e28ba-2fa1-4d3b-a3f5-ef19b5a7633b",
+  metadata: { title: "Old" },
+  params: {
+    question,
+    media: { type: { library: "H5P.Image 1.1", params: { file: { path: "images/x.png" } } } },
+    answers: answers.map(([text, correct]) => ({
+      text: `<div>${text}</div>`,
+      correct,
+      tipsAndFeedback: { tip: "", chosenFeedback: `<div>About ${text}</div>`, notChosenFeedback: "" },
+    })),
+    behaviour: { type: "auto", singlePoint: false, enableRetry: false },
+    UI: { checkAnswerButton: "Check it" },
+    ...extra,
+  },
+});
+const hvp = (id: number, library: string, json: object, intro = ""): FakeActivity => ({
+  id,
+  type: "hvp",
+  name: `H${id}`,
+  body:
+    `<machine_name>${library.split(" ")[0]}</machine_name><major_version>1</major_version>` +
+    `<minor_version>${library.split(".").pop()}</minor_version>` +
+    `<intro>${esc(intro)}</intro><json_content>${esc(JSON.stringify(json))}</json_content>`,
+});
+const drag = { library: "H5P.DragQuestion 1.14", params: { question: { task: { elements: [] } } } };
+const FIRST_50 = mc("<p><strong>First?</strong></p>", [["Red", true], ["Blue", false]]);
+const H5P_50 = {
+  content: [
+    { content: FIRST_50 },
+    { content: drag },
+    { content: mc("<p>Second one here?</p>", [["Yes", true], ["No", false], ["Maybe", false]]) },
+    {
+      content: {
+        library: "H5P.TrueFalse 1.8",
+        params: { question: "<p>Is it so?</p>", correct: "true", l10n: { trueText: "T" } },
+      },
+    },
+  ].map((entry) => ({ ...entry, useSeparator: "auto" })),
+};
+
 const COURSE: FakeSection[] = [
   {
     id: 100,
@@ -120,7 +162,11 @@ const COURSE: FakeSection[] = [
       },
     ],
   },
-  { id: 103, number: 3, name: "Lesson 3", activities: [page(40, "<p>Forty</p>")] },
+  { id: 103, number: 3, name: "Lesson 3", activities: [
+    page(40, "<p>Forty</p>"),
+    hvp(50, "H5P.Column 1.22", H5P_50, "<p>Answer all</p>"),
+    hvp(51, "H5P.MultiChoice 1.16", mc("<h3>Alone<br>here?</h3>\n", [["A", true], ["B", false]]).params),
+  ] },
   // Never named in Moodle, which shows it as "נושא 4"
   { id: 104, number: 4, name: "$@NULL@$", activities: [] },
   {
@@ -239,8 +285,26 @@ async function roundtrip(edit: (course: Course) => void = () => {}) {
     [...manifest.matchAll(/<moduleid>(\d+)<\/moduleid><sectionid>(\d+)</g)]
       .filter((m) => m[2] === String(section))
       .map((m) => Number(m[1]));
-  return { ...result, differing, field, manifest, restored };
+  /** The H5P content Moodle would restore. */
+  const h5p = (id: number) => JSON.parse(field(`activities/hvp_${id}/hvp.xml`, "json_content"));
+  return { ...result, differing, field, manifest, restored, h5p };
 }
+
+type AnyQuestion = {
+  questionType: string;
+  prompt: string;
+  options: { id: string; text: string }[];
+  correctOptionId?: string;
+  explanation?: string;
+};
+const questionsOn = (c: Course, title: string) =>
+  c
+    .on(title)
+    .filter((x) => x.type === "question")
+    .sort((a, b) => a.position - b.position);
+const q = (component: PageComponent) => component.props as unknown as AnyQuestion;
+const prompts = (json: { content: { content: { params: { question: unknown } } }[] }) =>
+  json.content.map((e) => (typeof e.content.params.question === "string" ? e.content.params.question : "drag"));
 
 beforeEach(() => {
   db.rows = {};
@@ -385,5 +449,119 @@ describe("buildMbzExport", () => {
       expect(text).toContain(part);
     }
     expect(r.field("activities/page_13/page.xml", "content")).toBe("<p>Thirteen</p>");
+  });
+});
+
+describe("buildMbzExport: H5P", () => {
+  it("edits a question in place and keeps its settings, bold text and feedback", async () => {
+    const r = await roundtrip((c) => {
+      const [first, , truth] = questionsOn(c, "H50");
+      q(first!).prompt = "First, $1 & <why>?";
+      q(first!).options[1]!.text = "Dark Blue";
+      q(first!).correctOptionId = q(first!).options[1]!.id;
+      q(truth!).correctOptionId = "__incorrect";
+    });
+    expect(r.differing).toEqual(["activities/hvp_50/hvp.xml"]);
+    expect(r.warnings).toEqual([]);
+    const [first, second, third, truth] = r.h5p(50).content.map((e: { content: unknown }) => e.content);
+    expect(first.params.question).toBe("<p><strong>First, $1 &amp; &lt;why&gt;?</strong></p>");
+    expect(first.params.answers).toEqual([
+      { ...FIRST_50.params.answers[0], correct: false },
+      { ...FIRST_50.params.answers[1], correct: true, text: "<div>Dark Blue</div>" },
+    ]);
+    expect(first.params.UI).toEqual({ checkAnswerButton: "Check it" });
+    expect(first.params.media.type.library).toBe("H5P.Image 1.1");
+    expect(second).toEqual(drag);
+    expect(third).toEqual(H5P_50.content[2]!.content);
+    expect(truth.params.correct).toBe("false");
+    expect(r.field("activities/hvp_50/hvp.xml", "intro")).toBe("<p>Answer all</p>");
+  });
+
+  it("writes what is above the questions to the description only", async () => {
+    const r = await roundtrip((c) => {
+      const text = c.on("H50").find((x) => x.type === "text")!;
+      text.props = { html: "<p>Answer all, please</p>" };
+      c.components.push({ ...text, id: "v", type: "video", position: 0.5, props: { url: "https://v.example/1" } });
+    });
+    const intro = r.field("activities/hvp_50/hvp.xml", "intro");
+    expect(intro).toContain("<p>Answer all, please</p>");
+    expect(intro).toContain('src="https://v.example/1"');
+    expect(intro).not.toContain("ידנית");
+    expect(r.h5p(50)).toEqual(H5P_50);
+    expect(r.warnings).toEqual([]);
+  });
+
+  it("warns about a description Moodle would hide", async () => {
+    const r = await roundtrip((c) => {
+      const text = c.on("H50").find((x) => x.type === "text")!;
+      Object.assign(text, { type: "video", props: { url: "https://v.example/1" } });
+    });
+    expect(r.warnings.join()).toContain("רק סרטון");
+  });
+
+  it("adds, deletes and reorders questions around content it cannot show", async () => {
+    const r = await roundtrip((c) => {
+      const [first, second, truth] = questionsOn(c, "H50");
+      c.components.splice(c.components.indexOf(first!), 1);
+      truth!.position = 10;
+      second!.position = 12;
+      const add = (id: string, position: number, props: AnyQuestion) =>
+        c.components.push({ ...second!, id, position, props: props as never });
+      add("n1", 11, {
+        questionType: "multiple_choice",
+        prompt: "Brand new",
+        options: [{ id: "a", text: "One" }, { id: "b", text: "Two" }, { id: "c", text: "Three" }],
+        correctOptionId: "a,c",
+        explanation: "Because",
+      });
+      add("n2", 13, { questionType: "yes_no", prompt: "New truth", options: [], correctOptionId: "__correct" });
+    });
+    const json = r.h5p(50);
+    expect(prompts(json)).toEqual([
+      "drag",
+      "<p>Is it so?</p>",
+      "<p>Brand new</p>",
+      "<p>Second one here?</p>",
+      "<p>New truth</p>",
+    ]);
+    const made = json.content[2].content;
+    expect(made.library).toBe("H5P.MultiChoice 1.16");
+    expect(made.params.answers.map((a: { correct: boolean }) => a.correct)).toEqual([true, false, true]);
+    expect(made.params.answers[0].tipsAndFeedback.chosenFeedback).toBe("<div>Because</div>");
+    expect(made.params.answers[1].tipsAndFeedback.chosenFeedback).toBe("");
+    // Settings and buttons are copied, the other question's picture and id are not
+    expect(made.params.UI).toEqual({ checkAnswerButton: "Check it" });
+    expect(made.params.media.type).toEqual({ params: {} });
+    expect(made.subContentId).not.toBe("1b4e28ba-2fa1-4d3b-a3f5-ef19b5a7633b");
+    expect(made.metadata.title).toBe("Brand new");
+    expect(json.content[4].content.params).toMatchObject({ correct: "true", l10n: { trueText: "T" } });
+    expect(r.warnings).toEqual([]);
+  });
+
+  it("edits a standalone question but cannot add to it or empty an activity", async () => {
+    const r = await roundtrip((c) => {
+      const [alone] = questionsOn(c, "H51");
+      q(alone!).prompt = "Rewritten from scratch";
+      c.components.push({ ...alone!, id: "x", position: 9, props: { ...alone!.props, prompt: "Extra" } });
+      for (const x of questionsOn(c, "H50")) c.components.splice(c.components.indexOf(x), 1);
+    });
+    expect(r.h5p(51).question).toBe("<h3>Rewritten from scratch</h3>\n");
+    expect(r.h5p(51).answers).toHaveLength(2);
+    expect(r.warnings.join()).toContain('"H51": פעילות H5P זו מכילה פריט אחד בלבד');
+    // The drag activity remains, so H50 is not empty
+    expect(prompts(r.h5p(50))).toEqual(["drag"]);
+  });
+
+  it("points out a new question without a right answer", async () => {
+    const r = await roundtrip((c) => {
+      const [first] = questionsOn(c, "H50");
+      c.components.push({
+        ...first!,
+        id: "x",
+        position: 9,
+        props: { questionType: "single_choice", prompt: "Zzz", options: [{ id: "a", text: "A" }] },
+      });
+    });
+    expect(r.warnings.join()).toContain('"H50": שאלה 4: לא נבחרה תשובה נכונה');
   });
 });
