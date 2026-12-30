@@ -23,7 +23,7 @@ JSON **שמירת גיבוי** / `.coursebuilder.json` remains a separate path.
 | `page` / `label` | Page HTML is **split** into ordered CB components via `mbzHtmlSplit.ts` (see below). |
 | `resource` | Page: intro HTML split + `button` (file binary stays in archive) |
 | `url` | Page: optional intro HTML split + `button` (`props.url`) |
-| `hvp` | Normal page: H5P Column/QuestionSet → intro HTML split + `question` blocks (TrueFalse → `yes_no` with `__correct`/`__incorrect`, MultiChoice → single/multiple). DragText/DragQuestion → text (+ implementer note). H5P JSON is **not** rewritten on export (name/order only). |
+| `hvp` | Normal page: H5P Column/QuestionSet → intro HTML split + `question` blocks (TrueFalse → `yes_no` with `__correct`/`__incorrect`, MultiChoice → single/multiple). DragText/DragQuestion → text (+ implementer note). A single standalone question is read too. Export writes question edits back (see Export rules). |
 | `board` | Normal page: intro HTML split + `notes_board` (columns from Moodle board) |
 
 ### Page HTML → components (`mbzHtmlSplit.ts`)
@@ -83,7 +83,13 @@ Code: `mbzExport.ts` (load, pack, download) → `mbzExportBuild.ts` (pure: origi
 - **Deleted pages** leave the manifest together with their `<settings>` entries — Moodle crashes on a setting whose activity is not listed. Their folders and files stay in the archive, unused.
 - **Deleted lessons** are removed only when nothing is left in them. If an activity CB does not show (forum, assignment, …) remains, the lesson is kept and the user is warned. Subsections emptied by deletions are removed.
 - **Home page:** each component goes back to the Moodle item it came from; new ones join the closest page / label / summary.
-- **Summary dialog** (`MbzExportSummary.tsx`) lists changes and everything left out before the download: CB-only pages and lessons, lesson dates, H5P and board-column edits, component types with no Moodle HTML, page moves across a subsection border.
+- **Summary dialog** (`MbzExportSummary.tsx`) lists changes and everything left out before the download: CB-only pages and lessons, lesson dates, board-column edits, questions a page cannot take, component types with no Moodle HTML, page moves across a subsection border.
+- **H5P** (`mbzExportHvp.ts`): a page with questions is one `hvp` activity. What sits above the questions goes to `<intro>`; questions go to `<json_content>`, changed in place so feedback, media, buttons and settings stay.
+  - Questions carry no Moodle id, so they are paired by text. A question rewritten completely, or switched to/from נכון/לא נכון, is replaced by a new one.
+  - New questions copy settings from the same activity, else from one with the same container version, else from a built-in pattern (only for Column 1.18–1.22, which list MultiChoice 1.16 and TrueFalse 1.8). Backups carry no H5P libraries, so never write a version TAU does not have.
+  - Drag, fill-in and interactive-video content is shown for reference and never changed. A standalone question cannot take a second one, and an activity cannot be emptied.
+  - `explanation` becomes feedback on the right answer; implementer notes are not exported.
+  - Moodle hides a description that has no text or image, so a video alone gets a warning.
 - Do not rewrite `files/`.
 
 ## Migration
@@ -92,6 +98,8 @@ Apply [`supabase/migrations/016_course_mbz_roundtrip.sql`](../supabase/migration
 
 ## Manual Moodle restore checkpoint
 
-Done once (2026-12-28, Moodle 4.5, small sandbox course, "delete contents then restore"): edited page text, page order, image buttons and preserved activities all came through. Not yet tried in Moodle: deleted pages or lessons, lesson reorder/rename, a large course.
+Done once (2026-12-28, Moodle 4.5, small sandbox course, "delete contents then restore"): edited page text, page order, image buttons and preserved activities all came through. H5P done on 2026-12-30, same course: edited description and answers, plus an added multiple-choice question (settings copied) and true/false question (built-in pattern), all answered correctly in Moodle.
+
+Not yet tried in Moodle: deleted pages, lessons or questions; reordered lessons or questions; lesson rename; a standalone H5P question; a large course.
 
 After exporting a real fixture: restore into Moodle and confirm edited HTML/titles, page and lesson order, deleted pages are gone, preserved unsupported activities, `@@PLUGINFILE@@` images, and subsection nesting.

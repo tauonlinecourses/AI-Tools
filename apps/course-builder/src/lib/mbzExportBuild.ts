@@ -23,7 +23,9 @@ import {
 } from "@workspace/mbz-parser";
 import { componentLabel } from "./componentCatalog";
 import { componentsToMoodleHtml } from "./mbzExportHtml";
+import { applyHvpEdits } from "./mbzExportHvp";
 import { matchToOriginal, pinnedLast, sameComponents, type ComponentLike } from "./mbzExportMatch";
+import { readH5pContent, stripHtml, type H5pContent } from "./mbzHvpMap";
 import { mapMbzToCourse, type MappedPage } from "./mbzMap";
 import {
   MBZ_PLUGINFILE_MAP_MOODLE_ID,
@@ -122,6 +124,13 @@ export function buildMbzExport(input: MbzExportInput): MbzExportResult {
     return html;
   };
 
+  let h5pContents: H5pContent[] | null = null;
+  /** Every H5P activity in the original file; read once, only when a question was added. */
+  const allH5pContents = () =>
+    (h5pContents ??= manifest.activities
+      .filter((a) => a.type === "hvp")
+      .flatMap((a) => readH5pContent(vfsText(input.vfs, a.rawXmlPath) ?? "") ?? []));
+
   /** Write edited components into the activity's own XML. Returns true when something was written. */
   const writeActivity = (
     binding: CourseMbzBinding,
@@ -133,15 +142,26 @@ export function buildMbzExport(input: MbzExportInput): MbzExportResult {
     const modtype = binding.modtype ?? "";
     const path = `${binding.activity_dir}/${modtype}.xml`;
 
-    if (modtype === "hvp") {
-      warn(`"${name}": שינויים בתוכן H5P לא נכללים בקובץ. התוכן המקורי נשמר.`);
-      return false;
-    }
-
     const writeHtml = (field: string, components: ComponentLike[]) =>
       patchFile(path, (xml) =>
         patchActivityXmlField(xml, field, toHtml(components, fieldHtml(xml, field), name))
       );
+
+    if (modtype === "hvp") {
+      const xml = vfsText(vfs, path);
+      if (xml == null) return false;
+      const originalIntro = before.slice(0, before.length - (readH5pContent(xml)?.parts.length ?? 0));
+      const result = applyHvpEdits({ xml, originalIntro, current, others: allH5pContents });
+      for (const text of result.warnings) warn(`"${name}": ${text}`);
+      if (result.xml !== xml) vfs.set(path, encodeVfsText(result.xml));
+      if (sameComponents(originalIntro, result.intro)) return result.xml !== xml;
+      writeHtml("intro", result.intro);
+      const intro = fieldHtml(vfsText(vfs, path) ?? "", "intro");
+      if (/<iframe/i.test(intro) && !/<img/i.test(intro) && !stripHtml(intro)) {
+        warn(`"${name}": Moodle לא מציג תיאור של H5P שיש בו רק סרטון. יש להוסיף מעל השאלות גם טקסט או תמונה.`);
+      }
+      return true;
+    }
 
     if (modtype === "board") {
       const isBoard = (c: ComponentLike) => c.type === "notes_board";
