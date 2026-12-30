@@ -32,13 +32,15 @@ export function activityContextId(xml: string): string | null {
   return xml.match(/<activity\b[^>]*\scontextid="(\d+)"/)?.[1] ?? null;
 }
 
-export type CreatableModule = "page" | "hvp" | "forum";
+export type CreatableModule = "page" | "hvp" | "forum" | "board" | "wordcloud";
 
 /** Plugin versions of TAU's Moodle 4.5, for a backup with no activity of that type. */
 const MODULE_VERSION: Record<CreatableModule, string> = {
   page: "2024100700",
   hvp: "2026031900",
   forum: "2024100700",
+  board: "2025070716",
+  wordcloud: "2024100700.01",
 };
 
 export interface NewActivity {
@@ -264,7 +266,7 @@ const defaultGradeItem = (id: string): string => {
   return `<grade_item id="${id}">\n${lines.join("")}      <grade_grades>\n      </grade_grades>\n    </grade_item>`;
 };
 
-/** Give an H5P activity a grade item, with the settings of a similar activity's one if there is one. */
+/** Give an activity a grade item, with the settings of a similar activity's one if there is one. */
 export function addGradeItem(
   vfs: MbzVfs,
   args: { fromDir: string | null; toDir: string; id: string; instanceId: string; title: string }

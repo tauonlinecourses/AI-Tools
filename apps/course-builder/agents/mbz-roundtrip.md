@@ -24,7 +24,7 @@ JSON **שמירת גיבוי** / `.coursebuilder.json` remains a separate path.
 | `resource` | Page: intro HTML split + `button` (file binary stays in archive) |
 | `url` | Page: optional intro HTML split + `button` (`props.url`) |
 | `hvp` | Normal page: H5P Column/QuestionSet → intro HTML split + `question` blocks (TrueFalse → `yes_no` with `__correct`/`__incorrect`, MultiChoice → single/multiple). DragText/DragQuestion → text (+ implementer note). A single standalone question is read too. Export writes question edits back (see Export rules). |
-| `board` | Normal page: intro HTML split + `notes_board` (columns from Moodle board) |
+| `board` / `wordcloud` | Normal page: intro HTML split + `notes_board` (columns from Moodle board) or `word_cloud` |
 
 ### Page HTML → components (`mbzHtmlSplit.ts`)
 
@@ -83,7 +83,7 @@ Code: `mbzExport.ts` (load, pack, download) → `mbzExportBuild.ts` (pure: origi
 - **Deleted pages** leave the manifest together with their `<settings>` entries — Moodle crashes on a setting whose activity is not listed. Their folders and files stay in the archive, unused.
 - **Deleted lessons** are removed only when nothing is left in them. If an activity CB does not show (forum, assignment, …) remains, the lesson is kept and the user is warned. Subsections emptied by deletions are removed.
 - **Home page:** each component goes back to the Moodle item it came from; new ones join the closest page / label / summary.
-- **Summary dialog** (`MbzExportSummary.tsx`) lists changes and everything left out before the download: new pages that hold only a board, word cloud or interactive video, lesson dates, board-column edits, questions a page cannot take, component types with no Moodle HTML, page moves across a subsection border.
+- **Summary dialog** (`MbzExportSummary.tsx`) lists changes and everything left out before the download: new pages that hold only an interactive video, lesson dates, questions a page cannot take, component types with no Moodle HTML, page moves across a subsection border.
 - **H5P** (`mbzExportHvp.ts`): a page with questions is one `hvp` activity. What sits above the questions goes to `<intro>`; questions go to `<json_content>`, changed in place so feedback, media, buttons and settings stay.
   - Questions carry no Moodle id, so they are paired by text. A question rewritten completely, or switched to/from נכון/לא נכון, is replaced by a new one.
   - New questions copy settings from the same activity, else from one with the same container version, else from a built-in pattern (only for Column 1.18–1.22, which list MultiChoice 1.16 and TrueFalse 1.8). Backups carry no H5P libraries, so never write a version TAU does not have.
@@ -97,6 +97,10 @@ Code: `mbzExport.ts` (load, pack, download) → `mbzExportBuild.ts` (pure: origi
 - **Questions added to a normal page or label** turn it into an `hvp` activity with the same cmid, so its position, access rules and other activities' conditions on it stay. Its files move to the H5P description and `$@PAGEVIEWBYID*…@$` links to it are rewritten.
 - **Shared images:** when written HTML uses a file only another activity has, `files.xml` and the activity's `inforef.xml` get an entry for it. The file itself is stored once.
 - **Forum pages** become a `forum` activity (type `general`, no forced subscription) with the rest of the page as its description. A normal page that gets a forum is converted like one that gets questions.
+- **Notes board and word cloud pages** become `board` and `wordcloud` activities, in the same way. Settings are copied from one in the same course, without its dates; otherwise a board is not graded. Moodle restores notes and words only with student data, so new ones start empty; the "מילה מרכזית" is left out with a warning.
+- **Column titles** of an imported board are written back by position.
+- **Word clouds are imported as editable pages.** Courses imported before this need a new import to get them; until then their word clouds stay in the file untouched.
+- **Code** (`<script>`) in a page is not shown here. When such a page is edited the code is kept, and the user is warned.
 - **Addresses:** YouTube, SharePoint and Canva share links are turned into embeddable ones, as in the preview. If that is not possible a link is written and the user is warned. Images on SharePoint show only to people signed in there.
 - **Nothing to show yet:** a banner or image without an address becomes a real placeholder image (`mbzPlaceholderImages.ts`, stored in the backup), so it can be clicked and replaced in Moodle's editor. Importing the file again gives an empty banner or image back. A video or unit becomes a dashed frame ("כאן יופיע: …"), and a button without a link keeps its look. The summary counts them.
 - Do not rewrite `files/`.
@@ -119,6 +123,6 @@ Done once (2026-12-28, Moodle 4.5, small sandbox course, "delete contents then r
 
 A course created here (one lesson: a forum page with a button and empty frames, and a question page) was merged into a TAU course on 2026-12-30: pages and questions work, and the course's own forum and Zoom stay. Restoring it with "delete contents" removed them, as expected. A second file with three lessons was then exported; its YouTube video, on the home page, was reported working.
 
-Not yet tried in Moodle: placeholder images (the test above still had frames), SharePoint share links, several new lessons (exported, result not reported), a page turned into H5P; deleted pages, lessons or questions; reordered lessons or questions; lesson rename; a standalone H5P question; a large course.
+Not yet tried in Moodle: new notes boards and word clouds, edited column titles, edited word clouds; placeholder images (the test above still had frames), SharePoint share links, several new lessons (exported, result not reported), a page turned into H5P; deleted pages, lessons or questions; reordered lessons or questions; lesson rename; a standalone H5P question; a large course.
 
 After exporting a real fixture: restore into Moodle and confirm edited HTML/titles, page and lesson order, deleted pages are gone, preserved unsupported activities, `@@PLUGINFILE@@` images, and subsection nesting.

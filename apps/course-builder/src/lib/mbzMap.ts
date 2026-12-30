@@ -144,6 +144,9 @@ function primaryResourceFilename(manifest: MbzManifest, activity: MbzActivity): 
   return hit?.originalFilename ?? manifest.files[0]?.originalFilename ?? null;
 }
 
+/** The name Moodle gives a board column until someone names it. */
+export const UNTITLED_COLUMN = "כותרת";
+
 function mapBoardActivity(vfs: MbzVfs, activity: MbzActivity): MappedComponent[] {
   const intro = rawField(vfs, activity, "intro");
   const components: MappedComponent[] = intro?.trim()
@@ -162,7 +165,7 @@ function mapBoardActivity(vfs: MbzVfs, activity: MbzActivity): MappedComponent[]
     colNames.length > 0
       ? colNames.map((title) => ({
           id: crypto.randomUUID(),
-          title: title === "כותרת" ? "" : title,
+          title: title === UNTITLED_COLUMN ? "" : title,
           items: [] as string[],
         }))
       : [
@@ -210,6 +213,11 @@ function mapEditableActivity(
     payloadField = "intro";
     components = mapBoardActivity(vfs, activity);
     introHtml = rawField(vfs, activity, "intro");
+  } else if (modtype === "wordcloud") {
+    payloadField = "intro";
+    introHtml = rawField(vfs, activity, "intro");
+    components = introHtml?.trim() ? splitMoodleHtmlToComponents(introHtml) : [];
+    components.push({ type: "word_cloud", position: components.length, props: { centerWord: "" } });
   } else if (modtype === "url") {
     const external = rawField(vfs, activity, "externalurl");
     const intro = rawField(vfs, activity, "intro");

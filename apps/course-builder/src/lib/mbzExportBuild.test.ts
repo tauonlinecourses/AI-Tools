@@ -443,14 +443,14 @@ describe("buildMbzExport", () => {
   it("names everything that cannot be exported", async () => {
     const r = await roundtrip((c) => {
       const base = c.on("P13")[0]!;
-      c.components.push({ ...base, id: "q", type: "word_cloud", position: 9, props: {} });
+      c.components.push({ ...base, id: "q", type: "interactive_video", position: 9, props: {} });
       const lesson = c.tree.sections[0]!;
       c.tree.pages.push({ ...c.page("P13"), id: "p-new", title: "Extra page", position: 9 });
-      c.components.push({ ...base, id: "f", page_id: "p-new", type: "notes_board", props: {} });
+      c.components.push({ ...base, id: "f", page_id: "p-new", type: "interactive_video", props: {} });
       lesson.opens_at = "2027-01-01";
     });
     const text = r.warnings.join("\n");
-    for (const part of ["ענן", "Extra page", "תאריכי"]) {
+    for (const part of ["אינטרקטיבי", "Extra page", "תאריכי"]) {
       expect(text).toContain(part);
     }
     expect(r.field("activities/page_13/page.xml", "content")).toBe("<p>Thirteen</p>");
@@ -574,7 +574,7 @@ describe("buildMbzExport: new pages and lessons", () => {
       c.tree.sections.push({ ...first, id: "s-new", title: "Lesson 1b", position: first.position + 0.5 });
       addPage(c, "B", "s-new", 1, [["text", { html: "<p>b</p>" }]]);
       addPage(c, "A", "s-new", 0, []);
-      addPage(c, "Board", "s-new", 2, [["banner", {}], ["notes_board", {}]]);
+      addPage(c, "Board", "s-new", 2, [["banner", {}], ["interactive_video", {}]]);
     });
     expect(r.restored(NEW)).toEqual([NEW, NEW + 1]);
     expect(r.field(`activities/page_${NEW}/page.xml`, "name")).toBe("A");
@@ -614,6 +614,123 @@ describe("buildMbzExport: new pages and lessons", () => {
     expect(r.manifest).toContain("<name>hvp_40_included</name>");
     expect(r.field("activities/label_12/label.xml", "intro")).toContain("$@HVPVIEWBYID*40@$");
   });
+});
+
+describe("notes boards and word clouds", () => {
+  const NEW = 900000000;
+  const lesson = COURSE.find((s) => s.name === "Lesson 3")!;
+  const BOARD: FakeActivity = {
+    id: 60,
+    type: "board",
+    name: "B60",
+    body:
+      `<intro>${esc("<p>Fill it</p>")}</intro><background_color>ABCDEF</background_color><sortby>1</sortby><postby>1700000000</postby>` +
+      `<grade>50.00000</grade><columns>` +
+      ["כותרת", "Pros &amp; more"].map((n, i) => `<column id="${i + 1}"><boardid>1060</boardid><name>${n}</name><notes></notes></column>`).join("") +
+      `</columns>`,
+  };
+  const CLOUD: FakeActivity = {
+    id: 61,
+    type: "wordcloud",
+    name: "W61",
+    body:
+      `<intro>${esc('<p>One word?</p><script>start("$1", "@@PLUGINFILE@@/a%20%281%29.png");</script>')}</intro><timeclose>1700000000</timeclose>` +
+      `<usemonocolor>0</usemonocolor><monocolor>1</monocolor><monocolorhex>112233</monocolorhex>`,
+  };
+  const boardProps = (...titles: string[]) => ({
+    columns: titles.map((title) => ({ id: crypto.randomUUID(), title, items: [] })),
+  });
+  const add = (c: Course, title: string, section: string, parts: [string, object][]) => {
+    const id = `new-${title}`;
+    c.tree.pages.push({ ...c.page("P13"), id, title, section_id: section, position: 99 });
+    parts.forEach(([type, props], i) =>
+      c.components.push({ ...c.on("P13")[0]!, id: `${id}-${i}`, page_id: id, type, position: i, props } as PageComponent)
+    );
+  };
+  const withOriginals = async (run: () => Promise<void>) => {
+    lesson.activities.push(BOARD, CLOUD);
+    try {
+      await run();
+    } finally {
+      lesson.activities.splice(-2);
+    }
+  };
+  const text: [string, object] = ["text", { html: "<p>Go</p>" }];
+
+  it("creates both without originals to copy, and turns existing pages into them", async () => {
+    const r = await roundtrip((c) => {
+      add(c, "New board", c.page("P40").section_id!, [text, ["notes_board", boardProps("For & against", "", "C")]]);
+      add(c, "New cloud", c.page("P40").section_id!, [text, ["word_cloud", { centerWord: "" }]]);
+      const on = (title: string, type: string, props: object) =>
+        c.components.push({ ...c.on(title)[0]!, id: type, type, position: 9, props } as PageComponent);
+      on("P13", "notes_board", {});
+      on("P40", "word_cloud", { centerWord: "Sun" });
+    });
+    const board = `activities/board_${NEW}/board.xml`;
+    expect(r.field(board, "intro")).toBe("<p>Go</p>");
+    expect(r.field(board, "grade")).toBe("0.00000");
+    const names = (path: string) =>
+      [...vfsText(r.out, path)!.matchAll(/<column [\s\S]*?<name>(.*?)<\/name>/g)].map((m) => m[1]);
+    expect(names(board)).toEqual(["For &amp; against", "כותרת", "C"]);
+    expect(names("activities/board_13/board.xml")).toEqual(["כותרת", "כותרת", "כותרת"]);
+    expect(r.field(`activities/wordcloud_${NEW + 1}/wordcloud.xml`, "intro")).toBe("<p>Go</p>");
+    expect(r.field("activities/board_13/board.xml", "intro")).toBe("<p>Thirteen</p>");
+    expect(r.field("activities/wordcloud_40/wordcloud.xml", "intro")).toBe("<p>Forty</p>");
+    expect(r.out.has("activities/page_13/page.xml")).toBe(false);
+    expect(r.restored(103)).toEqual([40, 50, 51, NEW, NEW + 1]);
+    expect(vfsText(r.out, `activities/board_${NEW}/grades.xml`)).not.toContain("<grade_item ");
+    expect(r.warnings).toHaveLength(1);
+    expect(r.warnings[0]).toContain("מילה מרכזית");
+  });
+
+  it("copies settings from the course's own board and word cloud, but not their dates", () =>
+    withOriginals(async () => {
+      const r = await roundtrip((c) => {
+        add(c, "New board", c.page("P13").section_id!, [["notes_board", boardProps("A")]]);
+        add(c, "New cloud", c.page("P13").section_id!, [["word_cloud", {}]]);
+      });
+      const board = `activities/board_${NEW}/board.xml`;
+      expect(["background_color", "sortby", "grade", "postby"].map((t) => r.field(board, t))).toEqual([
+        "ABCDEF",
+        "1",
+        "50.00000",
+        "0",
+      ]);
+      const cloud = `activities/wordcloud_${NEW + 1}/wordcloud.xml`;
+      expect(["monocolorhex", "usemonocolor", "timeclose"].map((t) => r.field(cloud, t))).toEqual(["112233", "0", "0"]);
+      expect(r.warnings).toEqual([]);
+    }));
+
+  it("imports both and writes back only what was edited", () =>
+    withOriginals(async () => {
+      expect((await roundtrip()).differing).toEqual([]);
+      db.rows = {};
+      const titles = await roundtrip((c) => {
+        const props = c.on("B60").find((x) => x.type === "notes_board")!.props as { columns: { title: string }[] };
+        props.columns[0]!.title = "First $& <one>";
+      });
+      expect(titles.differing).toEqual(["activities/board_60/board.xml"]);
+      expect(vfsText(titles.out, "activities/board_60/board.xml")).toBe(
+        vfsText(buildArchive(), "activities/board_60/board.xml")!.replace(">כותרת<", () => ">First $&amp; &lt;one&gt;<")
+      );
+      db.rows = {};
+      const code = '<script>start("$1", "@@PLUGINFILE@@/a%20%281%29.png");</script>';
+      const cloud = await roundtrip((c) => {
+        expect(c.on("W61").map((x) => x.type)).toContain("word_cloud");
+        c.on("W61").find((x) => x.type === "text")!.props = { html: "<p>Two words?</p>" };
+      });
+      expect(cloud.differing).toEqual(["activities/wordcloud_61/wordcloud.xml"]);
+      // Code that Course Builder does not show is kept
+      expect(cloud.field("activities/wordcloud_61/wordcloud.xml", "intro")).toBe(
+        `<p>Two words?</p>\n${code}`
+      );
+      db.rows = {};
+      const added = await roundtrip((c) => {
+        const text = c.on("W61").find((x) => x.type === "text")!;
+        text.props = { html: `<p>More</p>${code.replace("%281%29", "(1)")}` };
+      });
+      expect(added.field("activities/wordcloud_61/wordcloud.xml", "intro")).toBe(`<p>More</p>${code}`);
+    }));
 });
 
 describe("a course created here", () => {

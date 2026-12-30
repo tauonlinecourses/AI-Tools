@@ -7,6 +7,7 @@ export const MBZ_EDITABLE_MODTYPES = [
   "url",
   "hvp",
   "board",
+  "wordcloud",
 ] as const;
 export type MbzEditableModtype = (typeof MBZ_EDITABLE_MODTYPES)[number];
 
