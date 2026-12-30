@@ -131,7 +131,9 @@ export function patchXmlTagBody(
   const body = escape ? escapeXmlText(newValue) : newValue;
   const re = new RegExp(`(<${tag}(?:\\s[^>]*)?>)([\\s\\S]*?)(</${tag}>)`, "i");
   if (!re.test(xml)) return null;
-  return xml.replace(re, `$1${body}$3`);
+  // Function replacer: a string one would expand `$&` / `$1` inside the new value, and
+  // Moodle link tokens (`$@PAGEVIEWBYID*1@$` before an escaped quote) contain `$&`.
+  return xml.replace(re, (_m, open: string, _body: string, close: string) => open + body + close);
 }
 
 /** Patch a named field inside an activity payload XML string. */

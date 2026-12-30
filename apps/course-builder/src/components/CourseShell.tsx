@@ -13,6 +13,8 @@ import type {
 import { isHomePage, PAGE_TYPE_LABEL, PAGE_TYPE_LOGO } from "../lib/types";
 import * as api from "../lib/api";
 import { CourseOverview } from "./CourseOverview";
+import { MbzExportSummary } from "./MbzExportSummary";
+import { MbzOriginalFilePrompt } from "./MbzOriginalFilePrompt";
 import { PageContent } from "./PageContent";
 import { SectionOverview } from "./SectionOverview";
 import { SortableList, type DragHandleProps } from "./SortableList";
@@ -33,7 +35,10 @@ import {
 } from "./icons";
 import { SaveStatusIndicator, useSaveStatus } from "../lib/saveStatus";
 import { exportCourseBackup } from "../lib/courseBackup";
-import { exportCourseMbz, pickOriginalMbzFile } from "../lib/mbzExport";
+import {
+  prepareCourseMbzExport,
+  type PreparedMbzExport,
+} from "../lib/mbzExport";
 import { getCourseMbzSource } from "../lib/mbzStorage";
 import type { CourseMbzSource } from "../lib/mbzTypes";
 import { getPlatformSession } from "@workspace/auth/client";
@@ -180,6 +185,8 @@ export function CourseShell({ mode }: CourseShellProps) {
   const [viewerUserId, setViewerUserId] = useState<string | null>(null);
   const [exportingBackup, setExportingBackup] = useState(false);
   const [exportingMbz, setExportingMbz] = useState(false);
+  const [askingOriginalMbz, setAskingOriginalMbz] = useState(false);
+  const [preparedMbz, setPreparedMbz] = useState<PreparedMbzExport | null>(null);
   const [backupError, setBackupError] = useState<string | null>(null);
   const [mbzSource, setMbzSource] = useState<CourseMbzSource | null>(null);
 
@@ -433,29 +440,23 @@ export function CourseShell({ mode }: CourseShellProps) {
     }
   }
 
-  async function handleExportMbz() {
+  function handleExportMbz() {
     if (!courseId || exportingBackup || exportingMbz || !mbzSource) return;
     setBackupError(null);
+    const needsFile =
+      !mbzSource.storage_backend ||
+      mbzSource.storage_backend === "reupload" ||
+      mbzSource.storage_path === "reupload";
+    if (needsFile) setAskingOriginalMbz(true);
+    else void exportMbz(null);
+  }
+
+  async function exportMbz(original: File | null) {
+    if (!courseId) return;
+    setAskingOriginalMbz(false);
     setExportingMbz(true);
     try {
-      const needsFile =
-        !mbzSource.storage_backend ||
-        mbzSource.storage_backend === "reupload" ||
-        mbzSource.storage_path === "reupload";
-      let original: File | null = null;
-      if (needsFile) {
-        original = await pickOriginalMbzFile(mbzSource.source_filename);
-        if (!original) {
-          setBackupError(
-            `הייצוא בוטל — יש לבחור את קובץ ה-MBZ המקורי (${mbzSource.source_filename})`
-          );
-          return;
-        }
-      }
-      const result = await exportCourseMbz(courseId, original);
-      if (result.warnings.length > 0) {
-        setBackupError(result.warnings.join(" · "));
-      }
+      setPreparedMbz(await prepareCourseMbzExport(courseId, original));
     } catch (e) {
       setBackupError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -1154,6 +1155,16 @@ export function CourseShell({ mode }: CourseShellProps) {
       maxWidth="full"
       padded={false}
     >
+      {askingOriginalMbz && mbzSource && (
+        <MbzOriginalFilePrompt
+          filename={mbzSource.source_filename}
+          onPicked={(file) => void exportMbz(file)}
+          onClose={() => setAskingOriginalMbz(false)}
+        />
+      )}
+      {preparedMbz && (
+        <MbzExportSummary prepared={preparedMbz} onClose={() => setPreparedMbz(null)} />
+      )}
       <div dir="rtl" lang="he" className="flex h-[calc(100vh-3rem)] min-h-0 overflow-hidden">
         {/* Sidebar — fixed pane; own scrollbar when nav overflows */}
         <aside className="w-[22rem] shrink-0 bg-[#F8F9FA] flex flex-col min-h-0 overflow-hidden">

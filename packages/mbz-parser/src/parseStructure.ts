@@ -83,7 +83,8 @@ export function buildManifest(
 
   const backup = xmlParser.parse(backupRaw);
   const info = backup?.moodle_backup?.information ?? backup?.information ?? {};
-  const detail = info.details ?? info;
+  // Real backups have a <details> block too, but the course fields sit beside it
+  const detail = { ...info, ...info.details };
   const fullname = textOf(detail.original_course_fullname || detail.fullname) || "Untitled course";
   const shortname = textOf(detail.original_course_shortname || detail.shortname) || "";
   const format = textOf(detail.original_course_format || detail.format) || "";
@@ -146,7 +147,9 @@ export function buildManifest(
       "";
     const number = parseInt(textOf(sec.number), 10);
     const parsedNumber = Number.isFinite(number) ? number : 0;
-    const name = textOf(sec.name) || `Section ${parsedNumber}`;
+    // Moodle stores no name for default sections and shows one by position instead
+    const name =
+      moodleNull(textOf(sec.name)) ?? (parsedNumber === 0 ? "כללי" : `נושא ${parsedNumber}`);
     const summaryRaw = textOf(sec.summary) || null;
     const sequence = textOf(sec.sequence)
       .split(",")
