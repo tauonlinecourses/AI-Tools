@@ -1,13 +1,20 @@
 /**
- * Preserve-and-patch MBZ export from a Course Builder course that was imported from MBZ.
+ * MBZ export: patches the original file of a course imported from MBZ, or fills an empty
+ * course (`createEmptyCourse`) for a course created here.
  */
 
-import { extract, sha1Hex, vfsToMbz } from "@workspace/mbz-parser";
+import {
+  createEmptyCourse,
+  EMPTY_COURSE_HOME_SECTION_ID,
+  extract,
+  sha1Hex,
+  vfsToMbz,
+} from "@workspace/mbz-parser";
 import { getCourseTree, listComponents } from "./api";
 import { buildMbzExport } from "./mbzExportBuild";
 import { downloadMbzArchive, getCourseMbzSource, listCourseMbzBindings } from "./mbzStorage";
-import type { CourseMbzSource } from "./mbzTypes";
-import type { Page, PageComponent } from "./types";
+import type { CourseMbzBinding, CourseMbzSource } from "./mbzTypes";
+import { isHomePage, type CourseTree, type Page, type PageComponent } from "./types";
 
 function fail(message: string): never {
   throw new Error(message);
@@ -48,6 +55,8 @@ export interface PreparedMbzExport {
   changes: string[];
   /** Edits that are not in the file (Hebrew, one line each). */
   warnings: string[];
+  /** Created here rather than imported, so it has no Moodle course of its own yet. */
+  isNewCourse: boolean;
   download: () => void;
 }
 
@@ -130,34 +139,56 @@ async function loadOriginalArchiveBuffer(
   return downloadMbzArchive(source);
 }
 
+/** An empty course to export into; its general section takes the course home page. */
+export function newCourseBase(
+  tree: CourseTree,
+  filename: string
+): { vfs: ReturnType<typeof createEmptyCourse>; bindings: CourseMbzBinding[] } {
+  const home = tree.pages.find(isHomePage);
+  const vfs = createEmptyCourse({ title: tree.course.title, filename });
+  if (!home) return { vfs, bindings: [] };
+  return {
+    vfs,
+    bindings: [
+      {
+        id: "home",
+        course_id: tree.course.id,
+        entity_kind: "section",
+        cb_id: home.id,
+        moodle_id: EMPTY_COURSE_HOME_SECTION_ID,
+        modtype: null,
+        activity_dir: null,
+        payload_field: null,
+        editable: true,
+        meta: { originalSequence: [], preservedCmids: [], mapsToHome: true },
+        created_at: "",
+      },
+    ],
+  };
+}
+
 /**
- * Build the updated .mbz from the current course and the original file, ready to download.
- * For `reupload` sources (default), pass the original File from a picker.
+ * Build the .mbz from the current course, ready to download.
+ * An imported course needs its original File from a picker (`reupload` sources, the default).
  */
 export async function prepareCourseMbzExport(
   courseId: string,
   originalFile?: File | null
 ): Promise<PreparedMbzExport> {
   const source = await getCourseMbzSource(courseId);
-  if (!source) {
-    fail("לקורס זה אין מקור MBZ — ייצוא MBZ זמין רק לקורסים שיובאו מקובץ MBZ");
-  }
-
-  const buffer = await loadOriginalArchiveBuffer(source, originalFile);
-  const [bindings, tree] = await Promise.all([
-    listCourseMbzBindings(courseId),
-    getCourseTree(courseId),
-  ]);
-  const componentsByPage = await loadComponents(tree.pages);
-  const { vfs: original } = await extract(buffer);
-
-  const { vfs, changes, warnings } = buildMbzExport({
-    vfs: original,
-    bindings,
-    tree,
-    componentsByPage,
-  });
-  const bytes = vfsToMbz(vfs, { format: source.archive_kind });
+  const buffer = source ? await loadOriginalArchiveBuffer(source, originalFile) : null;
+  const tree = await getCourseTree(courseId);
   const filename = `${sanitizeFilename(tree.course.title)}-${formatDateForFilename(new Date())}.mbz`;
-  return { filename, changes, warnings, download: () => downloadBytes(bytes, filename) };
+  const [componentsByPage, base] = await Promise.all([
+    loadComponents(tree.pages),
+    buffer
+      ? Promise.all([extract(buffer), listCourseMbzBindings(courseId)]).then(
+          ([{ vfs }, bindings]) => ({ vfs, bindings })
+        )
+      : newCourseBase(tree, filename),
+  ]);
+
+  const { vfs, changes, warnings } = buildMbzExport({ ...base, tree, componentsByPage });
+  const bytes = vfsToMbz(vfs, { format: source?.archive_kind ?? "tgz" });
+  return { filename, changes, warnings, isNewCourse: !source, download: () => downloadBytes(bytes, filename) };
 }

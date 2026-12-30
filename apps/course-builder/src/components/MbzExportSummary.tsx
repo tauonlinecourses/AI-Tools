@@ -24,7 +24,7 @@ export function MbzExportSummary({
   prepared: PreparedMbzExport;
   onClose: () => void;
 }) {
-  const { changes, warnings } = prepared;
+  const { changes, warnings, isNewCourse } = prepared;
 
   return (
     <MbzDialog
@@ -38,15 +38,19 @@ export function MbzExportSummary({
       onClose={onClose}
     >
       <div className="flex min-h-0 flex-col gap-4 overflow-y-auto">
-        {warnings.length > 0 && <SummaryList title="לא ייכלל בקובץ" items={warnings} />}
+        {warnings.length > 0 && <SummaryList title="לא ייכלל בקובץ, או כדאי לבדוק" items={warnings} />}
         {changes.length > 0 ? (
-          <SummaryList title="שינויים שנכללים בקובץ" items={changes} />
+          <SummaryList title={isNewCourse ? "תוכן הקובץ" : "שינויים שנכללים בקובץ"} items={changes} />
         ) : (
-          <p className="text-sm text-surface-700">אין בקובץ שינויים לעומת הקובץ המקורי.</p>
+          <p className="text-sm text-surface-700">
+            {isNewCourse ? "אין עדיין תוכן בקורס." : "אין בקובץ שינויים לעומת הקובץ המקורי."}
+          </p>
         )}
       </div>
       <p className="text-xs leading-snug text-surface-500">
-        מומלץ לשחזר ב-Moodle לקורס חדש. מיזוג לקורס קיים מוסיף עותקים ולא מעדכן את הפעילויות הקיימות.
+        {isNewCourse
+          ? "ב-Moodle, שחזרו את הקובץ אל הקורס הריק שנפתח לכם ובחרו במיזוג, לא במחיקת התכנים. כך הפורום וה-Zoom של הקורס נשארים. שחזור נוסף לאותו קורס יוסיף עותקים."
+          : "מומלץ לשחזר ב-Moodle לקורס חדש. מיזוג לקורס קיים מוסיף עותקים ולא מעדכן את הפעילויות הקיימות."}
       </p>
     </MbzDialog>
   );

@@ -8,6 +8,7 @@ import {
   type MbzFileRef,
   type MbzManifest,
 } from "@workspace/mbz-parser";
+import { PLACEHOLDER_IMAGES, PLACEHOLDER_NAME_RE } from "./mbzPlaceholderImages";
 
 const PLUGINFILE_PREFIX_RE = /^@@PLUGINFILE@@\//i;
 
@@ -187,6 +188,16 @@ function pluginfileToken(filename: string): string {
   return `@@PLUGINFILE@@/${filename.split("/").map(encodeURIComponent).join("/")}`;
 }
 
+/** The map's names have "+" turned into a space; the address still has the real name. */
+function exactFilename(url: string, mapped: string): string {
+  try {
+    const name = decodeURIComponent(url.split(/[?#]/)[0]!.split("/").pop() ?? "");
+    return normalizeFilename(name) === mapped ? name : mapped;
+  } catch {
+    return mapped;
+  }
+}
+
 /**
  * On export: turn known Moodle pluginfile https URLs back into @@PLUGINFILE@@/filename.
  * Unknown / user-overridden URLs stay as-is.
@@ -199,11 +210,11 @@ export function remapUrlToPluginfileToken(
   const trimmed = url.trim();
   if (!trimmed || !map) return trimmed;
   const filename = map.byUrl[trimmed];
-  if (filename) return pluginfileToken(filename);
+  if (filename) return pluginfileToken(exactFilename(trimmed, filename));
   // Also match if query/hash differs slightly
   const bare = trimmed.split("?")[0]?.split("#")[0] ?? trimmed;
   const byBare = map.byUrl[bare];
-  if (byBare) return pluginfileToken(byBare);
+  if (byBare) return pluginfileToken(exactFilename(bare, byBare));
   return trimmed;
 }
 
@@ -229,7 +240,11 @@ export function resolveComponentMediaUrls<
 >(components: T[], map: PluginfileUrlMap): T[] {
   return components.map((c) => {
     const props = { ...c.props };
-    if (typeof props.imageUrl === "string") {
+    if (typeof props.imageUrl === "string" && PLACEHOLDER_NAME_RE.test(props.imageUrl)) {
+      // Our own export wrote it for a component without an address
+      props.imageUrl = "";
+      if (props.title === PLACEHOLDER_IMAGES.banner.alt) delete props.title;
+    } else if (typeof props.imageUrl === "string") {
       props.imageUrl = resolveMediaUrlForDisplay(props.imageUrl, map);
     }
     if (typeof props.fileUrl === "string" && isPluginfileToken(props.fileUrl)) {

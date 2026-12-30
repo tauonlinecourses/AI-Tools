@@ -291,6 +291,26 @@ function templateFor(
   return acceptsBuiltIn(content.library) ? BUILT_IN[base]! : null;
 }
 
+const NEW_CONTAINER = "H5P.Column 1.22";
+
+/**
+ * The H5P type for a new activity: the newest Column already used in the course that can hold
+ * these questions, otherwise the version the built-in questions were made for.
+ */
+export function pickContainer(current: ComponentLike[], others: H5pContent[]): string {
+  const types = current.filter((c) => c.type === "question").map((c) => readQuestion(c).type);
+  const minor = (library: string) => Number(library.split(".").pop());
+  const used = [...new Set(others.map((o) => o.library))]
+    .filter((library) => /^H5P\.Column 1\.\d+$/.test(library))
+    .sort((a, b) => minor(b) - minor(a));
+  return (
+    used.find((library) => {
+      const empty: H5pContent = { root: {}, library, entries: [], parts: [] };
+      return types.every((type) => templateFor(type, empty, others));
+    }) ?? NEW_CONTAINER
+  );
+}
+
 function newEntry(question: Question, template: QuestionTemplate, inColumn: boolean): Json {
   const params = structuredClone(template.params);
   // Settings and button texts are copied; content of the other question is not

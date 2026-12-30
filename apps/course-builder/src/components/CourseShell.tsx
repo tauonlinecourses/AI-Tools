@@ -188,7 +188,8 @@ export function CourseShell({ mode }: CourseShellProps) {
   const [askingOriginalMbz, setAskingOriginalMbz] = useState(false);
   const [preparedMbz, setPreparedMbz] = useState<PreparedMbzExport | null>(null);
   const [backupError, setBackupError] = useState<string | null>(null);
-  const [mbzSource, setMbzSource] = useState<CourseMbzSource | null>(null);
+  /** Null for a course created here; undefined until known. */
+  const [mbzSource, setMbzSource] = useState<CourseMbzSource | null | undefined>(undefined);
 
   useEffect(() => {
     if (!courseId) return;
@@ -198,7 +199,7 @@ export function CourseShell({ mode }: CourseShellProps) {
       .catch((e: Error) => setError(e.message));
     getCourseMbzSource(courseId)
       .then(setMbzSource)
-      .catch(() => setMbzSource(null));
+      .catch(() => setMbzSource(undefined));
   }, [courseId]);
 
   const refreshRollups = useCallback(() => {
@@ -441,12 +442,13 @@ export function CourseShell({ mode }: CourseShellProps) {
   }
 
   function handleExportMbz() {
-    if (!courseId || exportingBackup || exportingMbz || !mbzSource) return;
+    if (!courseId || exportingBackup || exportingMbz || mbzSource === undefined) return;
     setBackupError(null);
     const needsFile =
-      !mbzSource.storage_backend ||
-      mbzSource.storage_backend === "reupload" ||
-      mbzSource.storage_path === "reupload";
+      mbzSource !== null &&
+      (!mbzSource.storage_backend ||
+        mbzSource.storage_backend === "reupload" ||
+        mbzSource.storage_path === "reupload");
     if (needsFile) setAskingOriginalMbz(true);
     else void exportMbz(null);
   }
@@ -1186,13 +1188,17 @@ export function CourseShell({ mode }: CourseShellProps) {
                     <DownloadIcon className="w-4 h-4" />
                     {exportingBackup ? "שומר גיבוי..." : "שמירת גיבוי"}
                   </button>
-                  {mbzSource && (
+                  {mbzSource !== undefined && (
                     <button
                       type="button"
                       onClick={handleExportMbz}
                       disabled={exportingBackup || exportingMbz}
                       className="inline-flex items-center gap-1.5 text-sm font-medium text-surface-700 hover:text-surface-900 disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-fast"
-                      title={`הורדת MBZ מעודכן — יתבקש לבחור את הקובץ המקורי (${mbzSource.source_filename})`}
+                      title={
+                        mbzSource
+                          ? `הורדת MBZ מעודכן — יתבקש לבחור את הקובץ המקורי (${mbzSource.source_filename})`
+                          : "הורדת הקורס כקובץ MBZ לשחזור ב-Moodle"
+                      }
                     >
                       <DownloadIcon className="w-4 h-4" />
                       {exportingMbz ? "מייצא MBZ..." : "הורד MBZ"}
