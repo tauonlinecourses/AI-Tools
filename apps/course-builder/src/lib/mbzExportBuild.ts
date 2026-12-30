@@ -3,10 +3,18 @@
  * The original is mapped again exactly as on import; whatever still matches is left byte-for-byte.
  */
 import {
+  activityContextId,
+  addGradeItem,
   buildManifest,
+  convertActivity,
+  createActivity,
+  createSection,
   decodeAllSections,
   encodeVfsText,
+  escapeXmlText,
   getTopLevelSections,
+  idAllocator,
+  linkSharedFiles,
   patchActivityXmlField,
   patchBackupManifest,
   patchModuleSectionNumber,
@@ -19,20 +27,37 @@ import {
   refreshArchiveIndex,
   unescapeXmlEntities,
   vfsText,
+  type CreatableModule,
+  type FileUse,
   type MbzVfs,
 } from "@workspace/mbz-parser";
 import { componentLabel } from "./componentCatalog";
 import { componentsToMoodleHtml } from "./mbzExportHtml";
-import { applyHvpEdits } from "./mbzExportHvp";
-import { matchToOriginal, pinnedLast, sameComponents, type ComponentLike } from "./mbzExportMatch";
-import { readH5pContent, stripHtml, type H5pContent } from "./mbzHvpMap";
-import { mapMbzToCourse, type MappedPage } from "./mbzMap";
+import { applyHvpEdits, pickContainer } from "./mbzExportHvp";
+import {
+  componentKey,
+  matchToOriginal,
+  pinnedLast,
+  sameComponents,
+  type ComponentLike,
+} from "./mbzExportMatch";
+import { H5P_NOTE, readH5pContent, stripHtml, type H5pContent } from "./mbzHvpMap";
+import { PLACEHOLDER_IMAGES } from "./mbzPlaceholderImages";
+import { UNTITLED_COLUMN, mapMbzToCourse, type MappedPage } from "./mbzMap";
 import {
   MBZ_PLUGINFILE_MAP_MOODLE_ID,
   pluginfileMapFromMeta,
+  pluginfileRefScore,
 } from "./mbzPluginfileUrls";
 import type { ActivityBindingMeta, CourseMbzBinding, SectionBindingMeta } from "./mbzTypes";
-import { isHomePage, type ComponentType, type CourseTree, type Page } from "./types";
+import {
+  ACTIVITY_TYPES,
+  isHomePage,
+  type BlockProps,
+  type ComponentType,
+  type CourseTree,
+  type Page,
+} from "./types";
 
 export interface MbzExportInput {
   vfs: MbzVfs;
@@ -48,6 +73,104 @@ export interface MbzExportResult {
   changes: string[];
   /** Edits the file will not contain (Hebrew). */
   warnings: string[];
+}
+
+/** A lesson page that has no Moodle activity yet. */
+interface NewPage {
+  page: Page;
+  components: ComponentLike[];
+  module: CreatableModule;
+  cmid: string;
+}
+
+const PAGE_FIELDS = `    <contentformat>1</contentformat>
+    <legacyfiles>0</legacyfiles>
+    <legacyfileslast>$@NULL@$</legacyfileslast>
+    <display>5</display>
+    <displayoptions>a:2:{s:10:"printintro";s:1:"0";s:17:"printlastmodified";s:1:"1";}</displayoptions>
+    <revision>1</revision>`;
+
+type ActivityModule = Exclude<CreatableModule, "page">;
+
+const ACTIVITY_MODULES: [ComponentType, ActivityModule][] = [
+  ["question", "hvp"],
+  ["forum", "forum"],
+  ["notes_board", "board"],
+  ["word_cloud", "wordcloud"],
+];
+
+/** How the summary names a new page, and what an existing page turned into. */
+const MODULE_TEXT: Record<ActivityModule, { withIt: string; added: string; became: string }> = {
+  hvp: { withIt: "עם שאלות (H5P)", added: "נוספו שאלות", became: "לפעילות H5P" },
+  forum: { withIt: "עם פורום", added: "נוסף פורום", became: "לפורום" },
+  board: { withIt: "עם לוח פתקים", added: "נוסף לוח פתקים", became: "ללוח פתקים" },
+  wordcloud: { withIt: "עם ענן מילים", added: "נוסף ענן מילים", became: "לענן מילים" },
+};
+
+/** A page holds one kind of activity, which decides what it is in Moodle. */
+function moduleFor(components: ComponentLike[]): CreatableModule {
+  return ACTIVITY_MODULES.find(([type]) => components.some((c) => c.type === type))?.[1] ?? "page";
+}
+
+const isActivity = (c: ComponentLike) => ACTIVITY_TYPES.has(c.type as ComponentType);
+
+/** Settings of a new board when the course has none to copy: as TAU's boards, but not graded. */
+const BOARD_SETTINGS = {
+  hidename: "0",
+  background_color: "",
+  addrating: "0",
+  hideheaders: "0",
+  sortby: "3",
+  userscanedit: "0",
+  singleusermode: "0",
+  enableblanktarget: "0",
+  embed: "0",
+  notesvisibility: "0",
+  anonymity: "1",
+  grade: "0.00000",
+  completionany: "0",
+  completionnotes: "0",
+};
+
+/** Settings of a new word cloud when the course has none to copy: as TAU's word clouds. */
+const WORD_CLOUD_SETTINGS = {
+  usemonocolor: "1",
+  monocolor: "1",
+  monocolorhex: "000000",
+  visibility: "0",
+  completionsubmits: "0",
+};
+
+const xmlLines = (fields: Record<string, string | number>) =>
+  Object.entries(fields).map(([tag, value]) => `    <${tag}>${value}</${tag}>`);
+
+/** Component types with no Moodle content to create from here. */
+const NOT_EXPORTED: ReadonlySet<string> = new Set([
+  "interactive_video",
+]);
+
+const SCRIPT_RE = /<script\b[\s\S]*?<\/script>/gi;
+
+/** Import and export may write a file name in the code differently: `%28` or `(`. */
+const comparableCode = (script: string) =>
+  script
+    .replace(/%[0-9a-f]{2}/gi, (code) => (code < "%80" ? decodeURIComponent(code) : code.toUpperCase()))
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, "");
+
+/** Write column titles into board.xml, by position. Students' notes stay in their columns. */
+function patchBoardColumns(xml: string, titles: string[]): string {
+  let at = 0;
+  return xml.replace(
+    /(<column\b[^>]*>[\s\S]*?<name>)([\s\S]*?)(<\/name>)/g,
+    (whole, start: string, raw: string, end: string) => {
+      const name = unescapeXmlEntities(raw.trim());
+      // Import skips columns without a name
+      if (!name || name === "$@NULL@$" || at >= titles.length) return whole;
+      const title = titles[at++]?.trim() || UNTITLED_COLUMN;
+      return title === name ? whole : `${start}${escapeXmlText(title)}${end}`;
+    }
+  );
 }
 
 type SectionMeta = SectionBindingMeta & { bindingOnly?: boolean };
@@ -113,15 +236,33 @@ export function buildMbzExport(input: MbzExportInput): MbzExportResult {
 
   // ── Activity content ─────────────────────────────────────────────────────
 
+  /** Media and buttons without an address yet → the pages they are on. */
+  const emptyOn = new Map<ComponentType, Set<string>>();
+
   const toHtml = (components: ComponentLike[], originalHtml: string, name: string): string => {
-    const { html, unsupported } = componentsToMoodleHtml(components, {
+    const { html, unsupported, linkedOnly, empty } = componentsToMoodleHtml(components, {
       pluginfileMap,
       originalHtml,
     });
+    for (const type of new Set(empty)) {
+      emptyOn.set(type, (emptyOn.get(type) ?? new Set()).add(name));
+    }
+    for (const type of new Set(linkedOnly)) {
+      warn(`"${name}": אי אפשר להציג את ה${componentLabel(type)} בתוך העמוד לפי הכתובת שהוזנה, ולכן יופיע קישור במקום.`);
+    }
     for (const type of new Set(unsupported)) {
       warn(`"${name}": רכיב "${componentLabel(type)}" לא נכלל בקובץ. יש להוסיף אותו ישירות ב-Moodle.`);
     }
-    return html;
+    // Course Builder does not show code, so an edit must not silently remove it
+    const scripts = originalHtml.match(SCRIPT_RE) ?? [];
+    if (scripts.length === 0) return html;
+    warn(`"${name}": בעמוד המקורי יש קוד שלא מוצג כאן. הוא נשמר, וכדאי לבדוק את העמוד ב-Moodle.`);
+    const missing = [...scripts];
+    const kept = html.replace(SCRIPT_RE, (script) => {
+      const at = missing.findIndex((s) => comparableCode(s) === comparableCode(script));
+      return at === -1 ? script : missing.splice(at, 1)[0]!;
+    });
+    return [kept, ...missing].join("\n");
   };
 
   let h5pContents: H5pContent[] | null = null;
@@ -130,6 +271,279 @@ export function buildMbzExport(input: MbzExportInput): MbzExportResult {
     (h5pContents ??= manifest.activities
       .filter((a) => a.type === "hvp")
       .flatMap((a) => readH5pContent(vfsText(input.vfs, a.rawXmlPath) ?? "") ?? []));
+
+  /** Activity folders whose HTML was written; they may use files of other activities. */
+  const written = new Set<string>();
+  const writtenSummaries = new Set<string>();
+
+  const warnHiddenIntro = (html: string, name: string) => {
+    if (/<iframe/i.test(html) && !/<img/i.test(html) && !stripHtml(html)) {
+      warn(`"${name}": Moodle לא מציג תיאור של H5P שיש בו רק סרטון. יש להוסיף מעל השאלות גם טקסט או תמונה.`);
+    }
+  };
+
+  // ── New activities ───────────────────────────────────────────────────────
+
+  const newCmid = idAllocator(manifest.activities.map((a) => a.cmid));
+  const newSectionId = idAllocator(manifest.sections.map((s) => s.id));
+  // Instance, context and grade item ids are counted apart from each other, so one row serves all three
+  const newRowId = idAllocator([]);
+  const convertedActivities = new Map<string, { from: string; to: string }>();
+
+  /** An activity of this type to copy settings from, preferably in the same section. */
+  const similarDir = (module: CreatableModule, sectionId?: string): string | null => {
+    const same = manifest.activities.filter((a) => a.type === module);
+    const inSection = manifest.sections.find((s) => s.id === sectionId)?.activityRefs ?? [];
+    const found = same.find((a) => inSection.includes(a.cmid)) ?? same[0];
+    return found ? found.rawXmlPath.replace(/\/[^/]+$/, "") : null;
+  };
+
+  /** hvp.xml fields for a page with questions. `intro` overrides the HTML above the questions. */
+  const hvpFields = (
+    name: string,
+    cmid: string,
+    components: ComponentLike[],
+    intro: string | null,
+    originalHtml = ""
+  ): string => {
+    const like = similarDir("hvp");
+    const likeXml = like ? vfsText(input.vfs, `${like}/hvp.xml`) : null;
+    const copied = (tag: string, fallback: string) =>
+      likeXml?.match(new RegExp(`<${tag}>([^<]*)</${tag}>`))?.[1] ?? fallback;
+    const [, machine, major, minor] = pickContainer(components, allH5pContents()).match(
+      /^(\S+) (\d+)\.(\d+)$/
+    )!;
+    const now = Math.floor(Date.now() / 1000);
+    const xml = `    <name>${escapeXmlText(name)}</name>
+    <machine_name>${machine}</machine_name>
+    <major_version>${major}</major_version>
+    <minor_version>${minor}</minor_version>
+    <intro></intro>
+    <introformat>1</introformat>
+    <json_content>{&quot;content&quot;:[]}</json_content>
+    <embed_type>div</embed_type>
+    <disable>${copied("disable", "15")}</disable>
+    <content_type>$@NULL@$</content_type>
+    <source>$@NULL@$</source>
+    <year_from>$@NULL@$</year_from>
+    <year_to>$@NULL@$</year_to>
+    <license_version>$@NULL@$</license_version>
+    <changes>[]</changes>
+    <license_extras>$@NULL@$</license_extras>
+    <author_comments>$@NULL@$</author_comments>
+    <slug>page-${cmid}</slug>
+    <timecreated>${now}</timecreated>
+    <timemodified>${now}</timemodified>
+    <authors>[]</authors>
+    <license>U</license>
+    <completionpass>0</completionpass>
+    <grade>${copied("grade", "100")}</grade>
+    <content_user_data>
+    </content_user_data>`;
+    const result = applyHvpEdits({ xml, originalIntro: [], current: components, others: allH5pContents });
+    for (const text of result.warnings) warn(`"${name}": ${text}`);
+    const html = intro ?? toHtml(result.intro, originalHtml, name);
+    warnHiddenIntro(html, name);
+    return patchActivityXmlField(result.xml, "intro", html);
+  };
+
+  const forumFields = (
+    name: string,
+    components: ComponentLike[],
+    intro: string | null,
+    originalHtml = ""
+  ): string => {
+    const html = intro ?? toHtml(components.filter((c) => !isActivity(c)), originalHtml, name);
+    // An ordinary forum where students can open discussions
+    const numbers = {
+      duedate: 0,
+      cutoffdate: 0,
+      assessed: 0,
+      assesstimestart: 0,
+      assesstimefinish: 0,
+      scale: 0,
+      maxbytes: 0,
+      maxattachments: 9,
+      forcesubscribe: 0,
+      trackingtype: 1,
+      rsstype: 0,
+      rssarticles: 0,
+      timemodified: Math.floor(Date.now() / 1000),
+      warnafter: 0,
+      blockafter: 0,
+      blockperiod: 0,
+      completiondiscussions: 0,
+      completionreplies: 0,
+      completionposts: 0,
+      displaywordcount: 0,
+      lockdiscussionafter: 0,
+      grade_forum: 0,
+    };
+    const lists = ["discussions", "subscriptions", "digests", "readposts", "trackedprefs", "poststags", "grades"];
+    return [
+      "<type>general</type>",
+      `<name>${escapeXmlText(name)}</name>`,
+      `<intro>${escapeXmlText(html)}</intro>`,
+      "<introformat>1</introformat>",
+      ...Object.entries(numbers).map(([tag, value]) => `<${tag}>${value}</${tag}>`),
+      ...lists.map((tag) => `<${tag}>\n    </${tag}>`),
+    ]
+      .map((line) => `    ${line}`)
+      .join("\n");
+  };
+
+  /** Parts of a board or word cloud that Moodle has no place for in a backup without students. */
+  const warnActivityExtras = (components: ComponentLike[], name: string) => {
+    for (const { type, props } of components as { type: string; props: BlockProps }[]) {
+      if (type === "notes_board" && props.columns?.some((c) => c.items?.some((item) => item.trim()))) {
+        warn(`"${name}": הפתקים שבלוח לא נכללים בקובץ. הלוח ייפתח ריק ב-Moodle.`);
+      }
+      if (type === "word_cloud" && props.centerWord?.trim()) {
+        warn(`"${name}": ל"מילה מרכזית" אין הגדרה מתאימה ב-Moodle, ולכן היא לא נכללת בקובץ.`);
+      }
+    }
+  };
+
+  /** board.xml or wordcloud.xml fields, with the settings of a similar activity if there is one. */
+  const boardOrCloudFields = (
+    module: "board" | "wordcloud",
+    args: {
+      name: string;
+      components: ComponentLike[];
+      intro: string | null;
+      originalHtml: string;
+      instanceId: string;
+      like: string | null;
+    }
+  ): string => {
+    const { name, components, instanceId } = args;
+    warnActivityExtras(components, name);
+    const html =
+      args.intro ?? toHtml(components.filter((c) => !isActivity(c)), args.originalHtml, name);
+    const likeXml = args.like ? vfsText(input.vfs, `${args.like}/${module}.xml`) : null;
+    const settings: Record<string, string> = {
+      ...(module === "board" ? BOARD_SETTINGS : WORD_CLOUD_SETTINGS),
+    };
+    for (const tag of Object.keys(settings)) {
+      settings[tag] = likeXml?.match(new RegExp(`<${tag}>([^<]*)</${tag}>`))?.[1] ?? settings[tag]!;
+    }
+    const now = Math.floor(Date.now() / 1000);
+    const head = {
+      name: escapeXmlText(name),
+      intro: escapeXmlText(html),
+      introformat: 1,
+      timemodified: now,
+    };
+    if (module === "wordcloud") {
+      return xmlLines({
+        ...head,
+        timeopen: 0,
+        timeclose: 0,
+        ...settings,
+        timecreated: now,
+        lastwordchange: now,
+      }).join("\n");
+    }
+
+    // A grade on a scale points at a scale of the original course
+    if (!(Number(settings.grade) > 0)) settings.grade = "0.00000";
+    const board = components.find((c) => c.type === "notes_board")!.props as BlockProps;
+    const titles = board.columns?.length ? board.columns.map((c) => c.title) : ["", "", ""];
+    const columns = titles.map(
+      (title, i) =>
+        `      <column id="${newRowId()}">\n        <boardid>${instanceId}</boardid>\n` +
+        `        <name>${escapeXmlText(title?.trim() || UNTITLED_COLUMN)}</name>\n` +
+        `        <sortorder>${i + 1}</sortorder>\n        <notes>\n        </notes>\n      </column>`
+    );
+    return [
+      ...xmlLines({ ...head, historyid: 0, postby: 0, ...settings }),
+      "    <columns>",
+      ...columns,
+      "    </columns>",
+    ].join("\n");
+  };
+
+  /** The activity's own XML fields. `intro` overrides the HTML above the activity. */
+  const activityFields = (
+    module: ActivityModule,
+    args: {
+      name: string;
+      cmid: string;
+      components: ComponentLike[];
+      intro: string | null;
+      originalHtml: string;
+      instanceId: string;
+      like: string | null;
+    }
+  ): string => {
+    const { name, cmid, components, intro, originalHtml } = args;
+    if (module === "hvp") return hvpFields(name, cmid, components, intro, originalHtml);
+    if (module === "forum") return forumFields(name, components, intro, originalHtml);
+    return boardOrCloudFields(module, args);
+  };
+
+  /** Questions always have a grade; a board has one when the board it was modelled on does. */
+  const addActivityGrade = (
+    module: CreatableModule,
+    args: { like: string | null; dir: string; instanceId: string; title: string }
+  ) => {
+    const { like, dir, instanceId, title } = args;
+    const graded =
+      module === "hvp" ||
+      (module === "board" &&
+        !!like &&
+        Number(vfsText(vfs, `${dir}/board.xml`)?.match(/<grade>([^<]*)</)?.[1]) > 0);
+    if (graded) addGradeItem(vfs, { fromDir: like, toDir: dir, id: instanceId, instanceId, title });
+  };
+
+  const pageFields = (name: string, components: ComponentLike[]): string =>
+    `    <name>${escapeXmlText(name)}</name>
+    <intro></intro>
+    <introformat>1</introformat>
+    <content>${escapeXmlText(toHtml(components, "", name))}</content>
+${PAGE_FIELDS}
+    <timemodified>${Math.floor(Date.now() / 1000)}</timemodified>`;
+
+  /** Questions or another activity were added to a plain page: it becomes that activity in the same place. */
+  const convertPage = (
+    to: ActivityModule,
+    binding: CourseMbzBinding,
+    before: ComponentLike[],
+    current: ComponentLike[],
+    name: string
+  ) => {
+    const from = binding.modtype!;
+    const cmid = binding.moodle_id;
+    const field = from === "label" ? "intro" : "content";
+    const xml = vfsText(vfs, `${binding.activity_dir}/${from}.xml`) ?? "";
+    const html = fieldHtml(xml, field);
+    const above = current.filter((c) => !isActivity(c));
+    const intro = sameComponents(before, above) ? html : null;
+    const instanceId = newRowId();
+    const like = to === "forum" ? null : similarDir(to);
+    const dir = convertActivity(vfs, {
+      cmid,
+      from,
+      to,
+      instanceId,
+      contextId: activityContextId(xml) ?? instanceId,
+      fields: activityFields(to, {
+        name,
+        cmid,
+        components: current,
+        intro,
+        originalHtml: html,
+        instanceId,
+        like,
+      }),
+      like,
+      fileArea: { from: field, to: "intro" },
+    });
+    addActivityGrade(to, { like, dir, instanceId, title: name });
+    convertedActivities.set(cmid, { from, to });
+    written.add(dir);
+    changed(`${MODULE_TEXT[to].added}: "${name}" הפך ${MODULE_TEXT[to].became} באותו מקום`);
+  };
 
   /** Write edited components into the activity's own XML. Returns true when something was written. */
   const writeActivity = (
@@ -142,10 +556,12 @@ export function buildMbzExport(input: MbzExportInput): MbzExportResult {
     const modtype = binding.modtype ?? "";
     const path = `${binding.activity_dir}/${modtype}.xml`;
 
-    const writeHtml = (field: string, components: ComponentLike[]) =>
-      patchFile(path, (xml) =>
+    const writeHtml = (field: string, components: ComponentLike[]) => {
+      written.add(binding.activity_dir!);
+      return patchFile(path, (xml) =>
         patchActivityXmlField(xml, field, toHtml(components, fieldHtml(xml, field), name))
       );
+    };
 
     if (modtype === "hvp") {
       const xml = vfsText(vfs, path);
@@ -156,21 +572,34 @@ export function buildMbzExport(input: MbzExportInput): MbzExportResult {
       if (result.xml !== xml) vfs.set(path, encodeVfsText(result.xml));
       if (sameComponents(originalIntro, result.intro)) return result.xml !== xml;
       writeHtml("intro", result.intro);
-      const intro = fieldHtml(vfsText(vfs, path) ?? "", "intro");
-      if (/<iframe/i.test(intro) && !/<img/i.test(intro) && !stripHtml(intro)) {
-        warn(`"${name}": Moodle לא מציג תיאור של H5P שיש בו רק סרטון. יש להוסיף מעל השאלות גם טקסט או תמונה.`);
-      }
+      warnHiddenIntro(fieldHtml(vfsText(vfs, path) ?? "", "intro"), name);
       return true;
     }
 
-    if (modtype === "board") {
-      const isBoard = (c: ComponentLike) => c.type === "notes_board";
-      if (!sameComponents(before.filter(isBoard), current.filter(isBoard))) {
-        warn(`"${name}": שינויים בעמודות לוח הפתקים לא נכללים בקובץ. הלוח המקורי נשמר.`);
+    if (modtype === "board" || modtype === "wordcloud") {
+      const type = modtype === "board" ? "notes_board" : "word_cloud";
+      const isIt = (c: ComponentLike) => c.type === type;
+      let written = false;
+      if (!sameComponents(before.filter(isIt), current.filter(isIt))) {
+        const now = current.find(isIt);
+        if (!now) {
+          warn(`"${name}": ה${componentLabel(type)} נמחק כאן, אבל יישאר ב-Moodle. כדי להסיר אותו יש למחוק את העמוד.`);
+        } else {
+          warnActivityExtras([now], name);
+          if (modtype === "board") {
+            const titles = ((now.props as BlockProps).columns ?? []).map((c) => c.title);
+            const xml = vfsText(vfs, path) ?? "";
+            const next = patchBoardColumns(xml, titles);
+            if (next !== xml) {
+              vfs.set(path, encodeVfsText(next));
+              written = true;
+            }
+          }
+        }
       }
-      const rest = current.filter((c) => !isBoard(c));
-      if (sameComponents(before.filter((c) => !isBoard(c)), rest)) return false;
-      return writeHtml("intro", rest);
+      const rest = current.filter((c) => !isIt(c));
+      if (sameComponents(before.filter((c) => !isIt(c)), rest)) return written;
+      return writeHtml("intro", rest) || written;
     }
 
     if (modtype === "url" || modtype === "resource") {
@@ -228,7 +657,11 @@ export function buildMbzExport(input: MbzExportInput): MbzExportResult {
       activityTitles.set(binding.moodle_id, page.title);
       changed(`שונה שם: "${before.title}" ← "${page.title}"`);
     }
-    if (writeActivity(binding, before.components, componentsByPage.get(page.id) ?? [], name)) {
+    const current = componentsByPage.get(page.id) ?? [];
+    const target = moduleFor(current);
+    if ((binding.modtype === "page" || binding.modtype === "label") && target !== "page") {
+      convertPage(target, binding, before.components, current, name);
+    } else if (writeActivity(binding, before.components, current, name)) {
       changed(`עודכן תוכן: "${name}"`);
     }
   }
@@ -240,14 +673,16 @@ export function buildMbzExport(input: MbzExportInput): MbzExportResult {
     for (const binding of sectionBindings) {
       const meta = binding.meta as unknown as SectionMeta;
       const before = summaryBySection.get(binding.moodle_id);
-      if (!meta.mapsToHome || !before) continue;
+      if (!meta.mapsToHome) continue;
       slices.push({
         start: meta.summaryComponentStart ?? 0,
         name: "עמוד ראשי",
-        original: before.components,
+        // An empty summary can still take new components
+        original: before?.components ?? [],
         current: [],
         hostsNew: true,
         write: (components) => {
+          writtenSummaries.add(binding.moodle_id);
           patchFile(sectionPath(binding.moodle_id), (xml) =>
             patchSectionSummary(xml, toHtml(components, fieldHtml(xml, "summary"), "עמוד ראשי"))
           );
@@ -376,6 +811,82 @@ export function buildMbzExport(input: MbzExportInput): MbzExportResult {
     }
   }
 
+  // ── New pages and lessons ─────────────────────────────────────────────────
+
+  const boundPages = new Set(activityBindings.map((b) => b.cb_id));
+  const boundSections = new Set(sectionBindings.map((b) => b.cb_id));
+  const cmidByPage = new Map(
+    lessonActivities.filter((b) => !removedCmids.has(b.moodle_id)).map((b) => [b.cb_id, b.moodle_id])
+  );
+  const newPages: NewPage[] = [];
+  const newLessons: { id: string; title: string; cbId: string }[] = [];
+
+  for (const lesson of [...tree.sections].sort((a, b) => a.position - b.position)) {
+    let sectionId = lessonBindings.find((b) => b.cb_id === lesson.id)?.moodle_id;
+    if (!sectionId && !boundSections.has(lesson.id)) {
+      sectionId = newSectionId();
+      sequences.set(sectionId, []);
+      newLessons.push({ id: sectionId, title: lesson.title, cbId: lesson.id });
+      changed(`נוסף שיעור: "${lesson.title}"`);
+    }
+    const pages = tree.pages
+      .filter((p) => p.section_id === lesson.id)
+      .sort((a, b) => a.position - b.position);
+
+    pages.forEach((page, at) => {
+      if (boundPages.has(page.id)) return;
+      const all = componentsByPage.get(page.id) ?? [];
+      // A copied H5P page also carries notes about content that is not shown here
+      const isNote = (c: ComponentLike) =>
+        c.type === "text" && ((c.props as BlockProps).html ?? "").includes(H5P_NOTE);
+      const components = all.filter((c) => !isNote(c));
+      if (components.length < all.length) {
+        warn(`"${page.title}": תוכן H5P שלא מוצג כאן לא הועתק לעמוד החדש.`);
+      }
+      // New pages start with an empty banner, so look at what would really be written
+      const activity = components.find((c) => NOT_EXPORTED.has(c.type));
+      const onlyActivity =
+        activity &&
+        !components.some(
+          (c) => c !== activity && componentKey(c) !== componentKey({ type: c.type, props: {} })
+        );
+      if (!sectionId || onlyActivity) {
+        warn(
+          `עמוד חדש לא נכלל בקובץ: "${page.title}"` +
+            (activity ? `. יש להוסיף את הפעילות (${componentLabel(activity.type as ComponentType)}) ישירות ב-Moodle.` : "")
+        );
+        return;
+      }
+
+      const cmid = newCmid();
+      const module = moduleFor(components);
+      newPages.push({ page, components, module, cmid });
+      cmidByPage.set(page.id, cmid);
+
+      // Next to its neighbour, inside the same subsection when the neighbour is in one
+      const inLesson = sectionsInside(sectionId, sequences, manifest.sections);
+      const holder = (id: string | undefined) =>
+        id ? inLesson.find((s) => sequences.get(s)!.includes(id)) : undefined;
+      const previous = pages.slice(0, at).reverse().map((p) => cmidByPage.get(p.id)).find(holder);
+      const following = pages.slice(at + 1).map((p) => cmidByPage.get(p.id)).find(holder);
+      const target = holder(previous) ?? holder(following) ?? sectionId;
+      const sequence = [...sequences.get(target)!];
+      const index = previous
+        ? sequence.indexOf(previous) + 1
+        : following
+          ? sequence.indexOf(following)
+          : sequence.length;
+      sequence.splice(index, 0, cmid);
+      sequences.set(target, sequence);
+
+      const folder = target === sectionId ? "" : manifest.sections.find((s) => s.id === target)?.name;
+      changed(
+        `נוסף עמוד${module === "page" ? "" : ` ${MODULE_TEXT[module].withIt}`}: "${page.title}"` +
+          (folder ? ` (בתוך "${folder}")` : "")
+      );
+    });
+  }
+
   const originalLessons = lessonBindings.map((b) => b.moodle_id);
   const remaining = originalLessons.filter((id) => !removedSectionIds.has(id));
   const live = [...lessonBindings]
@@ -383,24 +894,77 @@ export function buildMbzExport(input: MbzExportInput): MbzExportResult {
     .sort((a, b) => lessonById.get(a.cb_id)!.position - lessonById.get(b.cb_id)!.position)
     .map((b) => b.moodle_id);
   const lessonsMoved = reordered(remaining.filter((id) => !kept.includes(id)), live);
-  const finalLessons = lessonsMoved ? [...live, ...kept] : remaining;
+  const finalLessons = lessonsMoved ? [...live, ...kept] : [...remaining];
   if (lessonsMoved) changed("שונה סדר השיעורים");
 
-  if (lessonsMoved || remaining.length < originalLessons.length) {
+  const moodleIdByLesson = new Map([
+    ...lessonBindings.map((b) => [b.cb_id, b.moodle_id] as const),
+    ...newLessons.map((l) => [l.cbId, l.id] as const),
+  ]);
+  const lessonOrder = [...tree.sections]
+    .sort((a, b) => a.position - b.position)
+    .flatMap((l) => moodleIdByLesson.get(l.id) ?? []);
+  for (const { id } of newLessons) {
+    const previous = lessonOrder[lessonOrder.indexOf(id) - 1];
+    finalLessons.splice(previous ? finalLessons.indexOf(previous) + 1 : 0, 0, id);
+  }
+
+  const sectionNumbers = new Map(manifest.sections.map((s) => [s.id, s.number]));
+  if (lessonsMoved || newLessons.length > 0 || remaining.length < originalLessons.length) {
     const numbers = originalLessons.map((id) => sectionById.get(id)!.number).sort((a, b) => a - b);
+    let last = Math.max(0, ...topLevel.map((s) => s.number));
+    while (numbers.length < finalLessons.length) numbers.push(++last);
     finalLessons.forEach((id, i) => {
       const number = numbers[i]!;
-      if (sectionById.get(id)!.number === number) return;
+      if (sectionNumbers.get(id) === number) return;
+      sectionNumbers.set(id, number);
+      if (!sectionById.has(id)) return;
       patchFile(sectionPath(id), (xml) => patchSectionNumber(xml, number));
       for (const cmid of sequences.get(id) ?? []) {
-        patchFile(`activities/${typeByCmid.get(cmid)}_${cmid}/module.xml`, (xml) =>
+        const type = convertedActivities.get(cmid)?.to ?? typeByCmid.get(cmid);
+        patchFile(`activities/${type}_${cmid}/module.xml`, (xml) =>
           patchModuleSectionNumber(xml, number)
         );
       }
     });
   }
 
+  for (const { id, title } of newLessons) {
+    createSection(vfs, { id, title, number: sectionNumbers.get(id)!, sequence: sequences.get(id)! });
+  }
+  const sectionOf = (cmid: string) => [...sequences].find(([, sequence]) => sequence.includes(cmid))![0];
+  for (const { page, components, module, cmid } of newPages) {
+    const sectionId = sectionOf(cmid);
+    const rowId = newRowId();
+    // The course's forum is usually the lecturer's announcements, which has other settings
+    const like = module === "forum" ? null : similarDir(module, sectionId);
+    const dir = createActivity(vfs, {
+      cmid,
+      module,
+      sectionId,
+      like,
+      instanceId: rowId,
+      contextId: rowId,
+      sectionNumber: sectionNumbers.get(sectionId)!,
+      fields:
+        module === "page"
+          ? pageFields(page.title, components)
+          : activityFields(module, {
+              name: page.title,
+              cmid,
+              components,
+              intro: null,
+              originalHtml: "",
+              instanceId: rowId,
+              like,
+            }),
+    });
+    addActivityGrade(module, { like, dir, instanceId: rowId, title: page.title });
+    written.add(dir);
+  }
+
   for (const [id, sequence] of sequences) {
+    if (!sectionById.has(id)) continue;
     if (sequence.join() === sectionById.get(id)!.activityRefs.join()) continue;
     patchFile(sectionPath(id), (xml) => patchSectionSequence(xml, sequence));
   }
@@ -412,26 +976,72 @@ export function buildMbzExport(input: MbzExportInput): MbzExportResult {
       removedSectionIds,
       activityTitles,
       sectionTitles,
+      convertedActivities,
+      addedSections: newLessons,
+      addedActivities: newPages.map(({ page, module, cmid }) => ({
+        cmid,
+        module,
+        title: page.title,
+        sectionId: sectionOf(cmid),
+        inSubsection: !!sectionById.get(sectionOf(cmid))?.delegatedBy,
+      })),
     })
+  );
+
+  const uses = [...written].flatMap((dir): FileUse[] => {
+    const module = dir.match(/([a-z0-9]+)_\d+$/i)?.[1] ?? "";
+    const xml = vfsText(vfs, `${dir}/${module}.xml`) ?? "";
+    const contextId = activityContextId(xml);
+    const filearea = module === "page" ? "content" : "intro";
+    return contextId
+      ? [{ dir, contextId, component: `mod_${module}`, filearea, itemid: "0", html: fieldHtml(xml, filearea) }]
+      : [];
+  });
+  const courseContextId = vfsText(vfs, "moodle_backup.xml")?.match(
+    /<original_course_contextid>(\d+)</
+  )?.[1];
+  for (const id of courseContextId ? writtenSummaries : []) {
+    uses.push({
+      dir: `sections/section_${id}`,
+      contextId: courseContextId!,
+      component: "course",
+      filearea: "section",
+      itemid: id,
+      html: fieldHtml(vfsText(vfs, sectionPath(id)) ?? "", "summary"),
+    });
+  }
+  const placeholders = Object.values(PLACEHOLDER_IMAGES).map(({ filename, sha1, base64 }) => ({
+    filename,
+    sha1,
+    mimetype: "image/png",
+    data: Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)),
+  }));
+  linkSharedFiles(
+    vfs,
+    uses,
+    (component, filearea) =>
+      pluginfileRefScore({ component, filearea } as Parameters<typeof pluginfileRefScore>[0]),
+    placeholders
   );
 
   // ── What has no place in the original backup ──────────────────────────────
 
-  const boundSections = new Set(sectionBindings.map((b) => b.cb_id));
-  const boundPages = new Set(activityBindings.map((b) => b.cb_id));
   for (const lesson of tree.sections) {
-    if (!boundSections.has(lesson.id)) warn(`שיעור חדש לא נכלל בקובץ: "${lesson.title}"`);
     if (lesson.opens_at || lesson.assignments_due_at) {
       warn(`"${lesson.title}": תאריכי הפתיחה וההגשה לא נכללים בקובץ.`);
     }
   }
-  for (const page of tree.pages) {
-    if (!isHomePage(page) && !boundPages.has(page.id)) {
-      warn(`עמוד חדש לא נכלל בקובץ: "${page.title}"`);
-    }
-  }
   if (removedCmids.size > 0 && linksToRemoved(vfs, removedCmids, typeByCmid)) {
     warn("יש עמודים עם קישור לפעילות שנמחקה. הקישורים האלה לא יעבדו ב-Moodle.");
+  }
+
+  for (const [type, pages] of emptyOn) {
+    const where = pages.size > 3 ? `${pages.size} עמודים` : [...pages].map((p) => `"${p}"`).join(", ");
+    warn(
+      type === "button"
+        ? `כפתור בלי קישור: יופיע ב-Moodle, אבל לחיצה עליו לא תעשה דבר (${where}).`
+        : `${componentLabel(type)} בלי כתובת: יופיע במקומו סימון זמני (${where}).`
+    );
   }
 
   refreshArchiveIndex(vfs);
@@ -506,6 +1116,19 @@ function flattenSection(
     const inner = sections.find((s) => s.delegatedBy === cmid);
     return inner ? flattenSection(inner.id, sequences, sections) : [cmid];
   });
+}
+
+/** A section and the subsections inside it. */
+function sectionsInside(
+  sectionId: string,
+  sequences: Map<string, string[]>,
+  sections: { id: string; delegatedBy: string | null }[]
+): string[] {
+  const inner = (sequences.get(sectionId) ?? []).flatMap((cmid) => {
+    const section = sections.find((s) => s.delegatedBy === cmid);
+    return section ? sectionsInside(section.id, sequences, sections) : [];
+  });
+  return [sectionId, ...inner];
 }
 
 /** True when the ids that remain are no longer in their original order. */

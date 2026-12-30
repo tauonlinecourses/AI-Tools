@@ -51,6 +51,7 @@ export {
   patchSectionSequence,
   rebuildSequence,
   encodeVfsText,
+  escapeXmlText,
 } from "./write";
 export {
   patchBackupManifest,
@@ -59,3 +60,16 @@ export {
   refreshArchiveIndex,
   type BackupManifestPatch,
 } from "./manifest";
+export {
+  activityContextId,
+  convertActivity,
+  addGradeItem,
+  createActivity,
+  createSection,
+  idAllocator,
+  linkSharedFiles,
+  type CreatableModule,
+  type FileUse,
+  type NewFile,
+} from "./create";
+export { createEmptyCourse, EMPTY_COURSE_HOME_SECTION_ID } from "./emptyCourse";

@@ -1,8 +1,10 @@
 /** End to end on a made-up course: .mbz → import → edit → export → read the .mbz again. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  buildManifest,
   encodeVfsText,
   extract,
+  sha1Hex,
   unescapeXmlEntities,
   vfsText,
   vfsToMbz,
@@ -44,6 +46,9 @@ vi.mock("./supabase", () => ({
 }));
 
 import { importCourseFromMbz } from "./mbzImport";
+import { mapMbzToCourse } from "./mbzMap";
+import { PLACEHOLDER_IMAGES } from "./mbzPlaceholderImages";
+import { newCourseBase } from "./mbzExport";
 import { buildMbzExport } from "./mbzExportBuild";
 import type { CourseMbzBinding } from "./mbzTypes";
 import type { CourseTree, PageComponent } from "./types";
@@ -205,7 +210,7 @@ function buildArchive(): MbzVfs {
       `<contents><activities>${activities.join("")}</activities><sections>${sections.join("")}</sections></contents>` +
       `<settings>${settings.join("")}</settings></information></moodle_backup>`
   );
-  const files = ["hero one.png", "Frame 1.png"].map(
+  const files = ["hero one.png", "Frame 1.png", "a+b.png"].map(
     (name, i) =>
       `<file><contenthash>a${i}bb</contenthash><contextid>77</contextid><component>mod_page</component><filearea>content</filearea><itemid>0</itemid><filepath>/</filepath><filename>${name}</filename><mimetype>image/png</mimetype></file>`
   );
@@ -282,12 +287,12 @@ async function roundtrip(edit: (course: Course) => void = () => {}) {
   const manifest = vfsText(out, "moodle_backup.xml")!;
   /** Activities Moodle would restore into a section, in order. */
   const restored = (section: number) =>
-    [...manifest.matchAll(/<moduleid>(\d+)<\/moduleid><sectionid>(\d+)</g)]
+    [...manifest.matchAll(/<moduleid>(\d+)<\/moduleid>\s*<sectionid>(\d+)</g)]
       .filter((m) => m[2] === String(section))
       .map((m) => Number(m[1]));
   /** The H5P content Moodle would restore. */
   const h5p = (id: number) => JSON.parse(field(`activities/hvp_${id}/hvp.xml`, "json_content"));
-  return { ...result, differing, field, manifest, restored, h5p };
+  return { ...result, out, differing, field, manifest, restored, h5p };
 }
 
 type AnyQuestion = {
@@ -438,17 +443,348 @@ describe("buildMbzExport", () => {
   it("names everything that cannot be exported", async () => {
     const r = await roundtrip((c) => {
       const base = c.on("P13")[0]!;
-      c.components.push({ ...base, id: "q", type: "question", position: 9, props: { prompt: "?" } });
+      c.components.push({ ...base, id: "q", type: "interactive_video", position: 9, props: {} });
       const lesson = c.tree.sections[0]!;
-      c.tree.sections.push({ ...lesson, id: "s-new", title: "Extra lesson", position: 9 });
-      c.tree.pages.push({ ...c.page("P13"), id: "p-new", title: "Extra page", section_id: "s-new" });
+      c.tree.pages.push({ ...c.page("P13"), id: "p-new", title: "Extra page", position: 9 });
+      c.components.push({ ...base, id: "f", page_id: "p-new", type: "interactive_video", props: {} });
       lesson.opens_at = "2027-01-01";
     });
     const text = r.warnings.join("\n");
-    for (const part of ["שאלה", "Extra lesson", "Extra page", "תאריכי"]) {
+    for (const part of ["אינטרקטיבי", "Extra page", "תאריכי"]) {
       expect(text).toContain(part);
     }
     expect(r.field("activities/page_13/page.xml", "content")).toBe("<p>Thirteen</p>");
+  });
+});
+
+describe("buildMbzExport: new pages and lessons", () => {
+  const NEW = 900000000;
+  let count = 0;
+  const addPage = (c: Course, title: string, sectionId: string, position: number, parts: [string, object][]) => {
+    const id = `new-${title}-${++count}`;
+    c.tree.pages.push({ ...c.page("P13"), id, title, section_id: sectionId, position });
+    parts.forEach(([type, props], i) =>
+      c.components.push({ ...c.on("P13")[0]!, id: `${id}-${i}`, page_id: id, type, position: i, props } as PageComponent)
+    );
+  };
+  const ASK: [string, object] = [
+    "question",
+    {
+      questionType: "single_choice",
+      prompt: "New & <ask>?",
+      options: [{ id: "a", text: "One" }, { id: "b", text: "Two" }],
+      correctOptionId: "b",
+    },
+  ];
+  const TF: [string, object] = ["question", { questionType: "yes_no", prompt: "So?", correctOptionId: "__incorrect" }];
+
+  it("creates a Moodle page next to its neighbour, with the images it shares", async () => {
+    const r = await roundtrip((c) => {
+      const p10 = c.page("P10");
+      const image = c.on("P10").find((x) => "imageUrl" in x.props)!.props as { imageUrl: string };
+      expect(image.imageUrl).toContain("https://m.example/pluginfile.php/77/");
+      addPage(c, "Fresh & new", p10.section_id!, p10.position + 0.5, [
+        ["text", { html: "<p>Hi</p>" }],
+        ["image", { imageUrl: image.imageUrl }],
+      ]);
+    });
+    expect(r.warnings).toEqual([]);
+    expect(r.restored(101)).toEqual([10, NEW, 11, 12, 13, 20]);
+    expect(r.field(`activities/page_${NEW}/page.xml`, "name")).toBe("Fresh & new");
+    expect(r.field(`activities/page_${NEW}/page.xml`, "content")).toContain('<p>Hi</p>\n<p><img src="@@PLUGINFILE@@/');
+    expect(r.manifest).toContain(`<name>page_${NEW}_included</name>`);
+    expect(r.field("sections/section_101/section.xml", "sequence")).toBe(`10,${NEW},11,12,13,20`);
+    // The image is registered for the new page and listed for restore
+    const files = vfsText(r.out, "files.xml")!;
+    const copy = files.match(/<file id="(\d+)">(?:(?!<\/file>).)*<\/file>/)!;
+    expect(copy[0]).toContain(`<contextid>${NEW}</contextid>`);
+    expect(vfsText(r.out, `activities/page_${NEW}/inforef.xml`)).toContain(`<id>${copy[1]}</id>`);
+    expect(r.differing.sort()).toEqual(["files.xml", "moodle_backup.xml", "sections/section_101/section.xml"]);
+  });
+
+  it("keeps a plus sign in the name of a shared image", async () => {
+    const r = await roundtrip((c) =>
+      addPage(c, "Plus", c.page("P10").section_id!, 99, [
+        ["image", { imageUrl: "https://m.example/pluginfile.php/77/mod_page/content/0/a%2Bb.png" }],
+      ])
+    );
+    expect(r.field(`activities/page_${NEW}/page.xml`, "content")).toContain('src="@@PLUGINFILE@@/a%2Bb.png"');
+    expect(vfsText(r.out, "files.xml")!.match(/<filename>a\+b\.png</g)).toHaveLength(2);
+  });
+
+  it("creates an H5P activity for a page with questions", async () => {
+    const r = await roundtrip((c) =>
+      addPage(c, "Quiz", c.page("P40").section_id!, -1, [["text", { html: "<p>Above</p>" }], ASK, TF])
+    );
+    expect(r.warnings).toEqual([]);
+    expect(r.restored(103)).toEqual([NEW, 40, 50, 51]);
+    const path = `activities/hvp_${NEW}/hvp.xml`;
+    expect(r.field(path, "intro")).toBe("<p>Above</p>");
+    expect(r.field(path, "machine_name")).toBe("H5P.Column");
+    expect(r.field(path, "minor_version")).toBe("22");
+    const [mcEntry, tfEntry] = r.h5p(NEW).content;
+    expect(mcEntry.content.params.question).toBe("<p>New &amp; &lt;ask&gt;?</p>");
+    expect(mcEntry.content.params.answers.map((a: { correct: boolean }) => a.correct)).toEqual([false, true]);
+    // Button texts come from the course's own questions
+    expect(mcEntry.content.params.UI.checkAnswerButton).toBe("Check it");
+    expect(tfEntry.content.params.correct).toBe("false");
+    expect(r.h5p(50)).toEqual(H5P_50);
+  });
+
+  it("creates a forum, and turns a page that got one into a forum", async () => {
+    const r = await roundtrip((c) => {
+      addPage(c, "Talk", c.page("P40").section_id!, -1, [["text", { html: "<p>Discuss</p>" }], ["forum", {}]]);
+      c.components.push({ ...c.on("P40")[0]!, id: "f", type: "forum", position: 9, props: {} } as PageComponent);
+    });
+    expect(r.warnings).toEqual([]);
+    expect(r.restored(103)).toEqual([NEW, 40, 50, 51]);
+    for (const [id, intro] of [[NEW, "<p>Discuss</p>"], [40, "<p>Forty</p>"]] as const) {
+      expect(r.field(`activities/forum_${id}/forum.xml`, "intro")).toBe(intro);
+      expect(r.field(`activities/forum_${id}/forum.xml`, "type")).toBe("general");
+      expect(r.out.has(`activities/forum_${id}/grading.xml`)).toBe(true);
+    }
+  });
+
+  it("writes real buttons, embeddable links and marked places for missing media", async () => {
+    const r = await roundtrip((c) =>
+      addPage(c, "Media", c.page("P40").section_id!, 99, [
+        ["button", { url: "https://a.example/?x=1&y=2" }],
+        ["button", { align: "left" }],
+        ["image", {}],
+        ["video", { url: "https://youtu.be/dQw4w9WgXcQ" }],
+        ["video", { url: "https://x.sharepoint.com/:v:/s/Site/bad" }],
+      ])
+    );
+    const html = r.field(`activities/page_${NEW}/page.xml`, "content");
+    expect(html).toContain('<a class="btn btn-primary" href="https://a.example/?x=1&amp;y=2"');
+    expect(html).toContain('<p style="text-align: left;"><span class="btn btn-primary">כפתור</span></p>');
+    expect(html).toContain('<img src="@@PLUGINFILE@@/cb-placeholder-image.png"');
+    const { sha1 } = PLACEHOLDER_IMAGES.image;
+    const stored = r.out.get(`files/${sha1.slice(0, 2)}/${sha1}`)!;
+    expect(await sha1Hex(new Uint8Array(stored).buffer)).toBe(sha1);
+    expect(vfsText(r.out, "files.xml")).toContain(`<contenthash>${sha1}</contenthash>`);
+    expect(html).toContain('src="https://www.youtube.com/embed/dQw4w9WgXcQ"');
+    expect(html).not.toContain('<iframe src="https://x.sharepoint.com');
+    expect(r.warnings).toHaveLength(3);
+  });
+
+  it("creates a lesson between others and numbers them again", async () => {
+    const r = await roundtrip((c) => {
+      const first = c.tree.sections.find((s) => s.title === "Lesson 1")!;
+      c.tree.sections.push({ ...first, id: "s-new", title: "Lesson 1b", position: first.position + 0.5 });
+      addPage(c, "B", "s-new", 1, [["text", { html: "<p>b</p>" }]]);
+      addPage(c, "A", "s-new", 0, []);
+      addPage(c, "Board", "s-new", 2, [["banner", {}], ["interactive_video", {}]]);
+    });
+    expect(r.restored(NEW)).toEqual([NEW, NEW + 1]);
+    expect(r.field(`activities/page_${NEW}/page.xml`, "name")).toBe("A");
+    const number = (id: number) => r.field(`sections/section_${id}/section.xml`, "number");
+    expect([101, NEW, 102, 103, 104].map(number)).toEqual(["1", "2", "3", "4", "5"]);
+    expect(r.field(`activities/page_${NEW}/module.xml`, "sectionnumber")).toBe("2");
+    expect(r.field("activities/page_40/module.xml", "sectionnumber")).toBe("4");
+    expect(r.manifest).toContain(`<name>section_${NEW}_included</name>`);
+    expect(r.warnings).toHaveLength(1);
+    expect(r.warnings[0]).toContain("Board");
+  });
+
+  it("puts a page inside the subsection of the page before it", async () => {
+    const r = await roundtrip((c) =>
+      addPage(c, "In folder", c.page("P21").section_id!, 99, [["text", { html: "<p>x</p>" }]])
+    );
+    expect(r.restored(109)).toEqual([21, NEW]);
+    expect(r.changes.join()).toContain('בתוך "Folder"');
+    expect(r.manifest).toContain("<insubsection>1</insubsection>");
+  });
+
+  it("turns a page that got questions into H5P in the same place, links included", async () => {
+    const r = await roundtrip((c) => {
+      const base = c.on("P40")[0]!;
+      c.components.push({ ...base, id: "q", type: ASK[0], position: 9, props: ASK[1] } as PageComponent);
+      const label = c.on("L12")[0]!;
+      label.props = { html: '<p><a href="$@PAGEVIEWBYID*40@$">go</a></p>' };
+    });
+    expect(r.warnings).toEqual([]);
+    expect(r.restored(103)).toEqual([40, 50, 51]);
+    expect(r.out.has("activities/page_40/page.xml")).toBe(false);
+    expect(r.field("activities/hvp_40/hvp.xml", "name")).toBe("P40");
+    expect(r.field("activities/hvp_40/hvp.xml", "intro")).toBe("<p>Forty</p>");
+    expect(r.h5p(40).content).toHaveLength(1);
+    expect(r.field("activities/hvp_40/module.xml", "modulename")).toBe("hvp");
+    expect(r.manifest).not.toContain("page_40");
+    expect(r.manifest).toContain("<name>hvp_40_included</name>");
+    expect(r.field("activities/label_12/label.xml", "intro")).toContain("$@HVPVIEWBYID*40@$");
+  });
+});
+
+describe("notes boards and word clouds", () => {
+  const NEW = 900000000;
+  const lesson = COURSE.find((s) => s.name === "Lesson 3")!;
+  const BOARD: FakeActivity = {
+    id: 60,
+    type: "board",
+    name: "B60",
+    body:
+      `<intro>${esc("<p>Fill it</p>")}</intro><background_color>ABCDEF</background_color><sortby>1</sortby><postby>1700000000</postby>` +
+      `<grade>50.00000</grade><columns>` +
+      ["כותרת", "Pros &amp; more"].map((n, i) => `<column id="${i + 1}"><boardid>1060</boardid><name>${n}</name><notes></notes></column>`).join("") +
+      `</columns>`,
+  };
+  const CLOUD: FakeActivity = {
+    id: 61,
+    type: "wordcloud",
+    name: "W61",
+    body:
+      `<intro>${esc('<p>One word?</p><script>start("$1", "@@PLUGINFILE@@/a%20%281%29.png");</script>')}</intro><timeclose>1700000000</timeclose>` +
+      `<usemonocolor>0</usemonocolor><monocolor>1</monocolor><monocolorhex>112233</monocolorhex>`,
+  };
+  const boardProps = (...titles: string[]) => ({
+    columns: titles.map((title) => ({ id: crypto.randomUUID(), title, items: [] })),
+  });
+  const add = (c: Course, title: string, section: string, parts: [string, object][]) => {
+    const id = `new-${title}`;
+    c.tree.pages.push({ ...c.page("P13"), id, title, section_id: section, position: 99 });
+    parts.forEach(([type, props], i) =>
+      c.components.push({ ...c.on("P13")[0]!, id: `${id}-${i}`, page_id: id, type, position: i, props } as PageComponent)
+    );
+  };
+  const withOriginals = async (run: () => Promise<void>) => {
+    lesson.activities.push(BOARD, CLOUD);
+    try {
+      await run();
+    } finally {
+      lesson.activities.splice(-2);
+    }
+  };
+  const text: [string, object] = ["text", { html: "<p>Go</p>" }];
+
+  it("creates both without originals to copy, and turns existing pages into them", async () => {
+    const r = await roundtrip((c) => {
+      add(c, "New board", c.page("P40").section_id!, [text, ["notes_board", boardProps("For & against", "", "C")]]);
+      add(c, "New cloud", c.page("P40").section_id!, [text, ["word_cloud", { centerWord: "" }]]);
+      const on = (title: string, type: string, props: object) =>
+        c.components.push({ ...c.on(title)[0]!, id: type, type, position: 9, props } as PageComponent);
+      on("P13", "notes_board", {});
+      on("P40", "word_cloud", { centerWord: "Sun" });
+    });
+    const board = `activities/board_${NEW}/board.xml`;
+    expect(r.field(board, "intro")).toBe("<p>Go</p>");
+    expect(r.field(board, "grade")).toBe("0.00000");
+    const names = (path: string) =>
+      [...vfsText(r.out, path)!.matchAll(/<column [\s\S]*?<name>(.*?)<\/name>/g)].map((m) => m[1]);
+    expect(names(board)).toEqual(["For &amp; against", "כותרת", "C"]);
+    expect(names("activities/board_13/board.xml")).toEqual(["כותרת", "כותרת", "כותרת"]);
+    expect(r.field(`activities/wordcloud_${NEW + 1}/wordcloud.xml`, "intro")).toBe("<p>Go</p>");
+    expect(r.field("activities/board_13/board.xml", "intro")).toBe("<p>Thirteen</p>");
+    expect(r.field("activities/wordcloud_40/wordcloud.xml", "intro")).toBe("<p>Forty</p>");
+    expect(r.out.has("activities/page_13/page.xml")).toBe(false);
+    expect(r.restored(103)).toEqual([40, 50, 51, NEW, NEW + 1]);
+    expect(vfsText(r.out, `activities/board_${NEW}/grades.xml`)).not.toContain("<grade_item ");
+    expect(r.warnings).toHaveLength(1);
+    expect(r.warnings[0]).toContain("מילה מרכזית");
+  });
+
+  it("copies settings from the course's own board and word cloud, but not their dates", () =>
+    withOriginals(async () => {
+      const r = await roundtrip((c) => {
+        add(c, "New board", c.page("P13").section_id!, [["notes_board", boardProps("A")]]);
+        add(c, "New cloud", c.page("P13").section_id!, [["word_cloud", {}]]);
+      });
+      const board = `activities/board_${NEW}/board.xml`;
+      expect(["background_color", "sortby", "grade", "postby"].map((t) => r.field(board, t))).toEqual([
+        "ABCDEF",
+        "1",
+        "50.00000",
+        "0",
+      ]);
+      const cloud = `activities/wordcloud_${NEW + 1}/wordcloud.xml`;
+      expect(["monocolorhex", "usemonocolor", "timeclose"].map((t) => r.field(cloud, t))).toEqual(["112233", "0", "0"]);
+      expect(r.warnings).toEqual([]);
+    }));
+
+  it("imports both and writes back only what was edited", () =>
+    withOriginals(async () => {
+      expect((await roundtrip()).differing).toEqual([]);
+      db.rows = {};
+      const titles = await roundtrip((c) => {
+        const props = c.on("B60").find((x) => x.type === "notes_board")!.props as { columns: { title: string }[] };
+        props.columns[0]!.title = "First $& <one>";
+      });
+      expect(titles.differing).toEqual(["activities/board_60/board.xml"]);
+      expect(vfsText(titles.out, "activities/board_60/board.xml")).toBe(
+        vfsText(buildArchive(), "activities/board_60/board.xml")!.replace(">כותרת<", () => ">First $&amp; &lt;one&gt;<")
+      );
+      db.rows = {};
+      const code = '<script>start("$1", "@@PLUGINFILE@@/a%20%281%29.png");</script>';
+      const cloud = await roundtrip((c) => {
+        expect(c.on("W61").map((x) => x.type)).toContain("word_cloud");
+        c.on("W61").find((x) => x.type === "text")!.props = { html: "<p>Two words?</p>" };
+      });
+      expect(cloud.differing).toEqual(["activities/wordcloud_61/wordcloud.xml"]);
+      // Code that Course Builder does not show is kept
+      expect(cloud.field("activities/wordcloud_61/wordcloud.xml", "intro")).toBe(
+        `<p>Two words?</p>\n${code}`
+      );
+      db.rows = {};
+      const added = await roundtrip((c) => {
+        const text = c.on("W61").find((x) => x.type === "text")!;
+        text.props = { html: `<p>More</p>${code.replace("%281%29", "(1)")}` };
+      });
+      expect(added.field("activities/wordcloud_61/wordcloud.xml", "intro")).toBe(`<p>More</p>${code}`);
+    }));
+});
+
+describe("a course created here", () => {
+  it("exports into an empty course with the home page, lessons, questions and a forum", async () => {
+    const page = (id: string, section_id: string | null, position: number, title: string) => ({ id, section_id, position, title });
+    const tree = {
+      course: { id: "c", title: 'Law & "Order"' },
+      sections: [
+        { id: "s2", title: "Second", position: 1 },
+        { id: "s1", title: "First", position: 0 },
+      ],
+      pages: [
+        page("h", null, 0, "עמוד ראשי"),
+        page("p1", "s1", 0, "1.1"),
+        page("p2", "s1", 1, "1.2"),
+        page("p3", "s2", 0, "2.1"),
+      ],
+    } as unknown as CourseTree;
+    const ask = { questionType: "yes_no", prompt: "So?", correctOptionId: "__correct" };
+    const text = (html: string) => ({ type: "text", props: { html } });
+    const { vfs: base, bindings } = newCourseBase(tree, "x.mbz");
+    const r = buildMbzExport({
+      vfs: base,
+      bindings,
+      tree,
+      componentsByPage: new Map([
+        ["h", [{ type: "banner", props: {} }, text("<p>Welcome</p>")]],
+        ["p1", [text("<p>One</p>")]],
+        ["p2", [{ type: "question", props: ask }]],
+        ["p3", [{ type: "forum", props: {} }]],
+      ]),
+    });
+    expect(r.warnings).toHaveLength(1);
+    const { vfs: out } = await extract(new Uint8Array(vfsToMbz(r.vfs)).buffer);
+    const again = buildManifest(out, { name: "", sha1: "", sizeBytes: 0 });
+    const activity = (cmid: string) => again.activities.find((a) => a.cmid === cmid)!;
+    expect(again.sections.map((s) => [s.number, s.name, s.activityRefs.length])).toEqual([
+      [0, expect.anything(), 0],
+      [1, "First", 2],
+      [2, "Second", 1],
+    ]);
+    expect(again.sections.flatMap((s) => s.activityRefs.map(activity)).map((a) => [a.type, a.name])).toEqual([
+      ["page", "1.1"],
+      ["hvp", "1.2"],
+      ["forum", "2.1"],
+    ]);
+    expect(vfsText(out, "sections/section_800000000/section.xml")).toContain("Welcome");
+    expect(vfsText(out, "files.xml")).toMatch(/<filearea>section<\/filearea>\s*<itemid>800000000</);
+    // Importing our own file again gives an empty banner back
+    const home = mapMbzToCourse(again, out).pages.find((p) => p.isCourseHome)!;
+    expect(home.components[0]).toMatchObject({ type: "banner", props: { imageUrl: "" } });
+    const hvpDir = again.activities.find((a) => a.type === "hvp")!.rawXmlPath.replace("/hvp.xml", "");
+    expect(vfsText(out, `${hvpDir}/grades.xml`)).toContain("<itemmodule>hvp</itemmodule>");
+    expect(out.has("gradebook.xml")).toBe(false);
   });
 });
 

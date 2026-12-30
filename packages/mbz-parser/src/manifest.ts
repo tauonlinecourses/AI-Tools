@@ -4,7 +4,7 @@
  * On restore Moodle ignores `<sequence>` in section.xml: it restores the activities
  * listed in moodle_backup.xml, in that order, and orders sections by `<number>`.
  */
-import { encodeVfsText, patchXmlTagBody } from "./write";
+import { encodeVfsText, escapeXmlText, patchXmlTagBody } from "./write";
 import { vfsText } from "./extract";
 import type { MbzVfs } from "./types";
 
@@ -18,7 +18,47 @@ export interface BackupManifestPatch {
   /** Titles shown on Moodle's restore screens. */
   activityTitles?: Map<string, string>;
   sectionTitles?: Map<string, string>;
+  /** New activities; `activityOrder` places them within their section. */
+  addedActivities?: { cmid: string; sectionId: string; module: string; title: string; inSubsection: boolean }[];
+  /** New sections; `sectionOrder` places them. */
+  addedSections?: { id: string; title: string }[];
+  /** Activities that became another type: cmid → old and new module name. */
+  convertedActivities?: Map<string, { from: string; to: string }>;
 }
+
+const activityBlock = (a: NonNullable<BackupManifestPatch["addedActivities"]>[number]) => `
+        <activity>
+          <moduleid>${a.cmid}</moduleid>
+          <sectionid>${a.sectionId}</sectionid>
+          <modulename>${a.module}</modulename>
+          <title>${escapeXmlText(a.title)}</title>
+          <directory>activities/${a.module}_${a.cmid}</directory>
+          <insubsection>${a.inSubsection ? "1" : ""}</insubsection>
+        </activity>`;
+
+const sectionBlock = (s: { id: string; title: string }) => `
+        <section>
+          <sectionid>${s.id}</sectionid>
+          <title>${escapeXmlText(s.title)}</title>
+          <directory>sections/section_${s.id}</directory>
+          <parentcmid></parentcmid>
+          <modname></modname>
+        </section>`;
+
+/** Include the item, without user data. */
+const settingBlocks = (level: "activity" | "section", name: string) =>
+  [
+    ["included", 1],
+    ["userinfo", 0],
+  ].map(
+    ([setting, value]) => `
+      <setting>
+        <level>${level}</level>
+        <${level}>${name}</${level}>
+        <name>${name}_${setting}</name>
+        <value>${value}</value>
+      </setting>`
+  );
 
 const tagText = (block: string, tag: string): string =>
   block.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`))?.[1]?.trim() ?? "";
@@ -65,6 +105,17 @@ export function patchBackupManifest(xml: string, patch: BackupManifestPatch): st
         removedNames.add(`${tagText(block, "modulename")}_${cmid}`);
         return false;
       });
+      kept = kept.map((block) => {
+        const type = patch.convertedActivities?.get(tagText(block, "moduleid"));
+        if (!type) return block;
+        const directory = `activities/${type.to}_${tagText(block, "moduleid")}`;
+        const renamed = patchXmlTagBody(block, "modulename", type.to) ?? block;
+        return patchXmlTagBody(renamed, "directory", directory) ?? renamed;
+      });
+      for (const added of patch.addedActivities ?? []) {
+        const last = kept.map((b) => tagText(b, "sectionid")).lastIndexOf(added.sectionId);
+        kept.splice(last === -1 ? kept.length : last + 1, 0, activityBlock(added));
+      }
       for (const [sectionId, order] of patch.activityOrder ?? []) {
         const inSection = new Set(
           kept
@@ -81,7 +132,10 @@ export function patchBackupManifest(xml: string, patch: BackupManifestPatch): st
     });
     next = rewriteList(next, "sections", "section", (blocks) =>
       reorderInSlots(
-        blocks.filter((b) => !removedSections.has(tagText(b, "sectionid"))),
+        [
+          ...blocks.filter((b) => !removedSections.has(tagText(b, "sectionid"))),
+          ...(patch.addedSections ?? []).map(sectionBlock),
+        ],
         (b) => tagText(b, "sectionid"),
         patch.sectionOrder ?? []
       ).map((b) => retitle(b, patch.sectionTitles?.get(tagText(b, "sectionid"))))
@@ -97,6 +151,22 @@ export function patchBackupManifest(xml: string, patch: BackupManifestPatch): st
           !removedNames.has(tagText(b, "activity")) && !removedNames.has(tagText(b, "section"))
       )
     );
+  }
+  for (const [cmid, { from, to }] of patch.convertedActivities ?? []) {
+    out = rewriteList(out, "settings", "setting", (blocks) =>
+      blocks.map((b) =>
+        tagText(b, "activity") === `${from}_${cmid}`
+          ? b.replace(new RegExp(`>(\\s*)${from}_${cmid}(?=[_<\\s])`, "g"), `>$1${to}_${cmid}`)
+          : b
+      )
+    );
+  }
+  const addedSettings = [
+    ...(patch.addedSections ?? []).flatMap((s) => settingBlocks("section", `section_${s.id}`)),
+    ...(patch.addedActivities ?? []).flatMap((a) => settingBlocks("activity", `${a.module}_${a.cmid}`)),
+  ];
+  if (addedSettings.length > 0) {
+    out = rewriteList(out, "settings", "setting", (blocks) => [...blocks, ...addedSettings]);
   }
   return out;
 }
@@ -117,18 +187,28 @@ export function patchModuleSectionNumber(xml: string, value: number): string {
   return patchNumber(xml, "sectionnumber", value);
 }
 
-/** Update file sizes in Moodle's optional `.ARCHIVE_INDEX` after files were patched. */
+/** Bring Moodle's optional `.ARCHIVE_INDEX` up to date after files were patched, added or removed. */
 export function refreshArchiveIndex(vfs: MbzVfs): void {
   const index = vfsText(vfs, ".ARCHIVE_INDEX");
   if (!index) return;
-  const next = index
-    .split("\n")
-    .map((line) => {
-      const [path, type, size, mtime] = line.split("\t");
-      const data = type === "f" && path ? vfs.get(path) : undefined;
-      if (!data || size === String(data.length)) return line;
-      return [path, type, data.length, mtime].join("\t");
-    })
-    .join("\n");
+  const listed = new Set([".ARCHIVE_INDEX"]);
+  let mtime = "0";
+  let lines = index.split("\n").flatMap((line) => {
+    const [path, type, size, time] = line.split("\t");
+    if (type !== "f" || !path) return [line];
+    const data = vfs.get(path);
+    if (!data) return [];
+    listed.add(path);
+    if (time) mtime = time;
+    return size === String(data.length) ? [line] : [[path, type, data.length, time].join("\t")];
+  });
+  const before = index.split("\n").length;
+  const added = [...vfs].filter(([path]) => !listed.has(path));
+  const end = lines[lines.length - 1] === "" ? lines.length - 1 : lines.length;
+  lines.splice(end, 0, ...added.map(([path, data]) => [path, "f", data.length, mtime].join("\t")));
+  lines = lines.map((line, i) =>
+    i === 0 ? line.replace(/(Count: )(\d+)/, (_m, label: string, n: string) => label + (Number(n) + lines.length - before)) : line
+  );
+  const next = lines.join("\n");
   if (next !== index) vfs.set(".ARCHIVE_INDEX", encodeVfsText(next));
 }

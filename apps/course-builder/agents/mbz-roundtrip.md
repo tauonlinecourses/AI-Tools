@@ -24,7 +24,7 @@ JSON **שמירת גיבוי** / `.coursebuilder.json` remains a separate path.
 | `resource` | Page: intro HTML split + `button` (file binary stays in archive) |
 | `url` | Page: optional intro HTML split + `button` (`props.url`) |
 | `hvp` | Normal page: H5P Column/QuestionSet → intro HTML split + `question` blocks (TrueFalse → `yes_no` with `__correct`/`__incorrect`, MultiChoice → single/multiple). DragText/DragQuestion → text (+ implementer note). A single standalone question is read too. Export writes question edits back (see Export rules). |
-| `board` | Normal page: intro HTML split + `notes_board` (columns from Moodle board) |
+| `board` / `wordcloud` | Normal page: intro HTML split + `notes_board` (columns from Moodle board) or `word_cloud` |
 
 ### Page HTML → components (`mbzHtmlSplit.ts`)
 
@@ -83,14 +83,35 @@ Code: `mbzExport.ts` (load, pack, download) → `mbzExportBuild.ts` (pure: origi
 - **Deleted pages** leave the manifest together with their `<settings>` entries — Moodle crashes on a setting whose activity is not listed. Their folders and files stay in the archive, unused.
 - **Deleted lessons** are removed only when nothing is left in them. If an activity CB does not show (forum, assignment, …) remains, the lesson is kept and the user is warned. Subsections emptied by deletions are removed.
 - **Home page:** each component goes back to the Moodle item it came from; new ones join the closest page / label / summary.
-- **Summary dialog** (`MbzExportSummary.tsx`) lists changes and everything left out before the download: CB-only pages and lessons, lesson dates, board-column edits, questions a page cannot take, component types with no Moodle HTML, page moves across a subsection border.
+- **Summary dialog** (`MbzExportSummary.tsx`) lists changes and everything left out before the download: new pages that hold only an interactive video, lesson dates, questions a page cannot take, component types with no Moodle HTML, page moves across a subsection border.
 - **H5P** (`mbzExportHvp.ts`): a page with questions is one `hvp` activity. What sits above the questions goes to `<intro>`; questions go to `<json_content>`, changed in place so feedback, media, buttons and settings stay.
   - Questions carry no Moodle id, so they are paired by text. A question rewritten completely, or switched to/from נכון/לא נכון, is replaced by a new one.
   - New questions copy settings from the same activity, else from one with the same container version, else from a built-in pattern (only for Column 1.18–1.22, which list MultiChoice 1.16 and TrueFalse 1.8). Backups carry no H5P libraries, so never write a version TAU does not have.
   - Drag, fill-in and interactive-video content is shown for reference and never changed. A standalone question cannot take a second one, and an activity cannot be emptied.
   - `explanation` becomes feedback on the right answer; implementer notes are not exported.
   - Moodle hides a description that has no text or image, so a video alone gets a warning.
+- **New pages and lessons** (`packages/mbz-parser/src/create.ts`): a page with questions becomes an `hvp` activity (newest H5P Column already used in the course, else 1.22), any other page a `page`. Each gets its own folder plus manifest and `<settings>` entries.
+  - A new page goes right after the page before it, inside the same subsection when that page is in one. New lessons are placed by position and `<number>` is reassigned.
+  - Completion settings, H5P display options and the grade item are copied from a similar activity in the course. Access restrictions are not.
+  - New ids start at 900000000, so links to activities outside the backup never hit a new item. Moodle assigns its own ids on restore.
+- **Questions added to a normal page or label** turn it into an `hvp` activity with the same cmid, so its position, access rules and other activities' conditions on it stay. Its files move to the H5P description and `$@PAGEVIEWBYID*…@$` links to it are rewritten.
+- **Shared images:** when written HTML uses a file only another activity has, `files.xml` and the activity's `inforef.xml` get an entry for it. The file itself is stored once.
+- **Forum pages** become a `forum` activity (type `general`, no forced subscription) with the rest of the page as its description. A normal page that gets a forum is converted like one that gets questions.
+- **Notes board and word cloud pages** become `board` and `wordcloud` activities, in the same way. Settings are copied from one in the same course, without its dates; otherwise a board is not graded. Moodle restores notes and words only with student data, so new ones start empty; the "מילה מרכזית" is left out with a warning.
+- **Column titles** of an imported board are written back by position.
+- **Word clouds are imported as editable pages.** Courses imported before this need a new import to get them; until then their word clouds stay in the file untouched.
+- **Code** (`<script>`) in a page is not shown here. When such a page is edited the code is kept, and the user is warned.
+- **Addresses:** YouTube, SharePoint and Canva share links are turned into embeddable ones, as in the preview. If that is not possible a link is written and the user is warned. Images on SharePoint show only to people signed in there.
+- **Nothing to show yet:** a banner or image without an address becomes a real placeholder image (`mbzPlaceholderImages.ts`, stored in the backup), so it can be clicked and replaced in Moodle's editor. Importing the file again gives an empty banner or image back. A video or unit becomes a dashed frame ("כאן יופיע: …"), and a button without a link keeps its look. The summary counts them.
 - Do not rewrite `files/`.
+
+## Courses created here
+
+A course with no `course_mbz_sources` row is exported into an empty course (`packages/mbz-parser/src/emptyCourse.ts`, used by `newCourseBase` in `mbzExport.ts`); no file is chosen. The home page goes to the general section's summary, every lesson is a new section.
+
+- The empty course is code, not a file, so it can be reviewed: no names, ids, users, enrolments, roles, blocks or activities. `gradebook.xml` is left out so Moodle keeps the target course's gradebook.
+- **Restore by merging** into the empty course TAU opened. Its forum and Zoom stay, and its unnamed sections take the lesson names. "Delete contents" would remove them, and merging twice adds copies.
+- After a big Moodle or H5P upgrade: take a fresh backup of any TAU course, compare its `moodle_backup.xml` header and file list with `emptyCourse.ts`, and update the versions there and `MODULE_VERSION` in `create.ts`. H5P versions are in `mbzExportHvp.ts`.
 
 ## Migration
 
@@ -98,8 +119,10 @@ Apply [`supabase/migrations/016_course_mbz_roundtrip.sql`](../supabase/migration
 
 ## Manual Moodle restore checkpoint
 
-Done once (2026-12-28, Moodle 4.5, small sandbox course, "delete contents then restore"): edited page text, page order, image buttons and preserved activities all came through. H5P done on 2026-12-30, same course: edited description and answers, plus an added multiple-choice question (settings copied) and true/false question (built-in pattern), all answered correctly in Moodle.
+Done once (2026-12-28, Moodle 4.5, small sandbox course, "delete contents then restore"): edited page text, page order, image buttons and preserved activities all came through. H5P done on 2026-12-30, same course: edited description and answers, plus an added multiple-choice question (settings copied) and true/false question (built-in pattern), all answered correctly in Moodle. New text pages and a new page with questions were also restored successfully on 2026-12-30.
 
-Not yet tried in Moodle: deleted pages, lessons or questions; reordered lessons or questions; lesson rename; a standalone H5P question; a large course.
+A course created here (one lesson: a forum page with a button and empty frames, and a question page) was merged into a TAU course on 2026-12-30: pages and questions work, and the course's own forum and Zoom stay. Restoring it with "delete contents" removed them, as expected. A second file with three lessons was then exported; its YouTube video, on the home page, was reported working.
+
+Not yet tried in Moodle: new notes boards and word clouds, edited column titles, edited word clouds; placeholder images (the test above still had frames), SharePoint share links, several new lessons (exported, result not reported), a page turned into H5P; deleted pages, lessons or questions; reordered lessons or questions; lesson rename; a standalone H5P question; a large course.
 
 After exporting a real fixture: restore into Moodle and confirm edited HTML/titles, page and lesson order, deleted pages are gone, preserved unsupported activities, `@@PLUGINFILE@@` images, and subsection nesting.

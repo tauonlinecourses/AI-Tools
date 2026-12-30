@@ -2,7 +2,7 @@ import { gzipSync, zipSync, strToU8 } from "fflate";
 import type { ArchiveKind } from "./extract";
 import type { MbzVfs } from "./types";
 
-function escapeXmlText(value: string): string {
+export function escapeXmlText(value: string): string {
   return value
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
