@@ -98,6 +98,8 @@ Apply [`supabase/migrations/016_course_mbz_roundtrip.sql`](../supabase/migration
 
 ## Manual Moodle restore checkpoint
 
-Done once (2026-12-28, Moodle 4.5, small sandbox course, "delete contents then restore"): edited page text, page order, image buttons and preserved activities all came through. Not yet tried in Moodle: deleted pages or lessons, lesson reorder/rename, a large course.
+Done once (2026-12-28, Moodle 4.5, small sandbox course, "delete contents then restore"): edited page text, page order, image buttons and preserved activities all came through. H5P done on 2026-12-30, same course: edited description and answers, plus an added multiple-choice question (settings copied) and true/false question (built-in pattern), all answered correctly in Moodle.
+
+Not yet tried in Moodle: deleted pages, lessons or questions; reordered lessons or questions; lesson rename; a standalone H5P question; a large course.
 
 After exporting a real fixture: restore into Moodle and confirm edited HTML/titles, page and lesson order, deleted pages are gone, preserved unsupported activities, `@@PLUGINFILE@@` images, and subsection nesting.
